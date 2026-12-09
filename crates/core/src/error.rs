@@ -27,6 +27,8 @@ pub enum Error {
     Workshop(#[from] crate::workshop::Problem),
     #[error("cancelled")]
     Cancelled,
+    #[error("{0:?} is not a Workshop link or ID")]
+    BadLink(String),
     #[error("no XCom2.exe in {}", .0.display())]
     NotAGameFolder(PathBuf),
     #[error("XCOM 2 is running")]
@@ -55,6 +57,7 @@ impl Error {
             Self::NoMod => ErrorKind::NoMod,
             Self::Workshop(problem) => ErrorKind::Workshop(*problem),
             Self::Cancelled => ErrorKind::Cancelled,
+            Self::BadLink(_) => ErrorKind::BadLink,
             Self::NotAGameFolder(_) => ErrorKind::NotAGameFolder,
             Self::GameRunning => ErrorKind::GameRunning,
             Self::NotFound(_) => ErrorKind::NotFound,
@@ -74,6 +77,7 @@ pub enum ErrorKind {
     NoMod,
     Workshop(crate::workshop::Problem),
     Cancelled,
+    BadLink,
     NotAGameFolder,
     GameRunning,
     NotFound,

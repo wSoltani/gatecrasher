@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::thread;
 use std::time::UNIX_EPOCH;
 
@@ -76,6 +77,8 @@ pub struct Mod {
     pub installed_at: Option<i64>,
     pub enabled: bool,
     pub broken: bool,
+    /// The archive this mod came from is kept, so it can be reinstalled.
+    pub has_archive: bool,
     pub uses_highlander: bool,
     pub config_files: Vec<String>,
     pub declarations: Vec<Declaration>,
@@ -107,7 +110,21 @@ pub fn mod_folders(roots: &[ModRoot]) -> Vec<(PathBuf, RootKind)> {
         .collect()
 }
 
-pub fn scan(game: &Game, enabled: &[String], meta: &HashMap<String, ModMeta>) -> Vec<Mod> {
+/// Folder sizes measured earlier in this session; walking every file is the slow part of a scan.
+pub type SizeCache = Mutex<HashMap<PathBuf, u64>>;
+
+fn cached_size(folder: &Path, sizes: &SizeCache) -> u64 {
+    let known = sizes.lock().ok().and_then(|sizes| sizes.get(folder).copied());
+    known.unwrap_or_else(|| {
+        let size = folder_size(folder);
+        if let Ok(mut sizes) = sizes.lock() {
+            sizes.insert(folder.to_owned(), size);
+        }
+        size
+    })
+}
+
+pub fn scan(game: &Game, enabled: &[String], meta: &HashMap<String, ModMeta>, sizes: &SizeCache) -> Vec<Mod> {
     let folders = mod_folders(&game.mod_roots);
     let enabled: HashSet<String> = enabled.iter().map(|name| name.to_lowercase()).collect();
     let workers = thread::available_parallelism().map_or(4, usize::from).min(8);
@@ -121,7 +138,7 @@ pub fn scan(game: &Game, enabled: &[String], meta: &HashMap<String, ModMeta>) ->
                 scope.spawn(move || {
                     folders
                         .iter()
-                        .map(|(folder, kind)| read(folder, *kind, enabled, meta))
+                        .map(|(folder, kind)| read(folder, *kind, enabled, meta, sizes))
                         .collect::<Vec<_>>()
                 })
             })
@@ -132,7 +149,18 @@ pub fn scan(game: &Game, enabled: &[String], meta: &HashMap<String, ModMeta>) ->
     mods
 }
 
-fn read(folder: &Path, kind: RootKind, enabled: &HashSet<String>, meta: &HashMap<String, ModMeta>) -> Mod {
+/// Reads one mod folder on its own, outside any game.
+pub fn read_folder(folder: &Path) -> Mod {
+    read(folder, RootKind::Custom, &HashSet::new(), &HashMap::new(), &SizeCache::default())
+}
+
+fn read(
+    folder: &Path,
+    kind: RootKind,
+    enabled: &HashSet<String>,
+    meta: &HashMap<String, ModMeta>,
+    sizes: &SizeCache,
+) -> Mod {
     let (info, error) = match ModInfo::read(folder) {
         Ok(info) => (info, None),
         Err(error) => {
@@ -153,7 +181,7 @@ fn read(folder: &Path, kind: RootKind, enabled: &HashSet<String>, meta: &HashMap
     Mod {
         key: folder.to_string_lossy().into_owned(),
         image: info.image_path(folder),
-        size: folder_size(folder),
+        size: cached_size(folder, sizes),
         installed_at: known.installed_at.or_else(|| created(folder)),
         enabled: enabled.contains(&info.dlc_name.to_lowercase()),
         uses_highlander: game_ini.as_ref().is_some_and(|ini| uses_highlander(ini, &declarations)),
@@ -169,6 +197,7 @@ fn read(folder: &Path, kind: RootKind, enabled: &HashSet<String>, meta: &HashMap
         user_tags: known.tags,
         requires_xpack: info.requires_xpack,
         broken: known.broken,
+        has_archive: false,
         workshop_id,
         source,
         declarations,
@@ -347,7 +376,7 @@ pub(crate) mod fixtures {
 
         pub fn scan(&self, enabled: &[&str]) -> Vec<Mod> {
             let enabled: Vec<String> = enabled.iter().map(|name| (*name).to_owned()).collect();
-            scan(&self.game, &enabled, &HashMap::new())
+            scan(&self.game, &enabled, &HashMap::new(), &SizeCache::default())
         }
     }
 }
@@ -406,7 +435,7 @@ mod tests {
             ModMeta { source: Some(Source::Nexus), tags: vec!["fav".into()], ..ModMeta::default() },
         )]);
 
-        let mods = scan(&fake.game, &[], &meta);
+        let mods = scan(&fake.game, &[], &meta, &SizeCache::default());
         assert_eq!(mods[0].source, Source::Nexus);
         assert_eq!(mods[0].user_tags, ["fav"]);
         assert_eq!(mods[1].source, Source::Steam);

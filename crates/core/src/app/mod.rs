@@ -1,0 +1,256 @@
+//! The operations the interface calls. Each one is a whole step a person takes:
+//! it checks, writes, records the change for Activity and returns what to show next.
+
+mod files;
+mod games;
+mod get;
+mod install;
+mod mods;
+mod play;
+mod profiles;
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+
+use serde::Serialize;
+
+pub use self::files::{BackupEntry, ConfigFile, StorageSummary};
+pub use self::games::{Folders, RootStatus, WriteTest, WriteTests};
+pub use self::get::{CoreModStatus, Lookup};
+pub use self::install::{InstallChoice, InstallPlan, InstallRequest, PlannedMod};
+pub use self::mods::{Library, Outcome, ProfileRef};
+pub use self::play::PlayState;
+pub use self::profiles::{ProfileFile, ProfileFileMod};
+use crate::error::{Error, Result};
+use crate::game::Game;
+use crate::library::SizeCache;
+use crate::storage::{Change, Settings, Storage, Undo, now};
+use crate::{launch, modlist};
+
+/// News the interface hears about without asking.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Event {
+    #[serde(rename_all = "camelCase")]
+    Game { game_id: i64, state: GameState },
+    #[serde(rename_all = "camelCase")]
+    Download { id: u64, name: String, received: u64, total: Option<u64>, state: DownloadState },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GameState {
+    Starting,
+    Running,
+    Stopped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum DownloadState {
+    Running,
+    #[serde(rename_all = "camelCase")]
+    Done {
+        path: PathBuf,
+        version: String,
+    },
+    Failed {
+        message: String,
+    },
+    Cancelled,
+}
+
+/// Where Gatecrasher keeps its own files.
+#[derive(Debug, Clone)]
+pub struct DataDirs {
+    root: PathBuf,
+}
+
+impl DataDirs {
+    pub fn database(&self) -> PathBuf {
+        self.root.join("gatecrasher.db")
+    }
+
+    pub fn backups(&self) -> PathBuf {
+        self.root.join("backups")
+    }
+
+    pub fn recycle(&self) -> PathBuf {
+        self.root.join("recycle")
+    }
+
+    pub fn archives(&self) -> PathBuf {
+        self.root.join("archives")
+    }
+
+    pub fn staging(&self) -> PathBuf {
+        self.root.join("staging")
+    }
+
+    pub fn downloads(&self) -> PathBuf {
+        self.root.join("downloads")
+    }
+}
+
+pub struct App {
+    storage: Storage,
+    dirs: DataDirs,
+    emit: Box<dyn Fn(Event) + Send + Sync>,
+    /// Held by every operation that changes game files, so two never interleave.
+    writes: Mutex<()>,
+    sizes: SizeCache,
+    plans: Mutex<HashMap<String, install::Plan>>,
+    downloads: Mutex<HashMap<u64, Arc<AtomicBool>>>,
+    counter: AtomicU64,
+    watching: AtomicBool,
+    http: OnceLock<reqwest::blocking::Client>,
+}
+
+impl App {
+    pub fn open(data_dir: &Path, emit: impl Fn(Event) + Send + Sync + 'static) -> Result<Arc<Self>> {
+        let dirs = DataDirs { root: data_dir.to_owned() };
+        let storage = Storage::open(&dirs.database())?;
+        let _ = fs::remove_dir_all(dirs.staging());
+        Ok(Arc::new(Self {
+            storage,
+            dirs,
+            emit: Box::new(emit),
+            writes: Mutex::default(),
+            sizes: SizeCache::default(),
+            plans: Mutex::default(),
+            downloads: Mutex::default(),
+            counter: AtomicU64::new(1),
+            watching: AtomicBool::new(false),
+            http: OnceLock::new(),
+        }))
+    }
+
+    pub fn dirs(&self) -> &DataDirs {
+        &self.dirs
+    }
+
+    pub fn settings(&self) -> Result<Settings> {
+        self.storage.settings()
+    }
+
+    pub fn save_settings(&self, settings: &Settings) -> Result<()> {
+        self.storage.save_settings(settings)
+    }
+
+    fn next_id(&self) -> u64 {
+        self.counter.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// A name no earlier run has used, for files and folders in the data folder.
+    fn unique_name(&self, name: &str) -> String {
+        format!("{:x}{:02x}-{name}", now(), self.next_id() % 256)
+    }
+
+    fn http(&self) -> Result<&reqwest::blocking::Client> {
+        if let Some(client) = self.http.get() {
+            return Ok(client);
+        }
+        let client = crate::workshop::client()?;
+        Ok(self.http.get_or_init(|| client))
+    }
+
+    /// Takes the write lock, refusing while the game runs: it reads its ini files at start
+    /// and rewrites them at exit.
+    fn exclusive(&self) -> Result<MutexGuard<'_, ()>> {
+        let guard = self.writes.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if launch::is_running() { Err(Error::GameRunning) } else { Ok(guard) }
+    }
+
+    /// Copies a file into the backups folder before it is changed.
+    fn back_up(&self, game_id: Option<i64>, file: &Path, pristine: bool) -> Result<Option<i64>> {
+        if !file.is_file() {
+            return Ok(None);
+        }
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let stored = self.dirs.backups().join(self.unique_name(&name));
+        fs::create_dir_all(self.dirs.backups()).map_err(Error::io("create", self.dirs.backups()))?;
+        fs::copy(file, &stored).map_err(Error::io("back up", file))?;
+        let id = self.storage.add_backup(game_id, file, &stored, pristine)?;
+
+        let keep = self.storage.settings()?.backups_to_keep.max(1) as usize;
+        let older =
+            self.storage.backups()?.into_iter().filter(|backup| backup.original == file && !backup.pristine);
+        for backup in older.skip(keep) {
+            let _ = fs::remove_file(&backup.stored);
+            self.storage.delete_backup(backup.id)?;
+        }
+        Ok(Some(id))
+    }
+
+    /// Writes the enabled list and what goes with it. The caller holds the write lock.
+    fn write_enabled(&self, game: &Game, names: &[String]) -> Result<Option<i64>> {
+        let backup = self.back_up(Some(game.id), &game.mod_options(), false)?;
+        modlist::write_enabled(game, names)?;
+        self.update_engine_ini(game)?;
+        if let Some(profile) = self.storage.active_profile(game.id)? {
+            self.storage.set_profile_mods(profile.id, names)?;
+        }
+        Ok(backup)
+    }
+
+    fn update_engine_ini(&self, game: &Game) -> Result<()> {
+        if let Some(engine) = modlist::engine_update(game)? {
+            self.back_up(Some(game.id), &game.user_engine_ini(), false)?;
+            engine.write(&game.user_engine_ini())?;
+        }
+        Ok(())
+    }
+
+    fn log(&self, game: &Game, change: Change, undo: Option<Undo>, backup: Option<i64>) -> Result<i64> {
+        self.storage.log(Some(game.id), &change, undo.as_ref(), backup)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod testing {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::game::{Edition, RootKind};
+    use crate::library::fixtures::FakeGame;
+
+    pub struct Bench {
+        pub fake: FakeGame,
+        pub app: Arc<App>,
+        pub game: Game,
+    }
+
+    impl Bench {
+        pub fn new(edition: Edition) -> Self {
+            let fake = FakeGame::new(edition);
+            let app = App::open(&fake.folder.path().join("data"), |_| {}).unwrap();
+            let game = app
+                .storage
+                .add_game(
+                    fake.game.store,
+                    edition,
+                    &fake.game.root,
+                    &fake.game.config_dir,
+                    &fake.game.mod_roots,
+                )
+                .unwrap();
+            assert_eq!(game.mod_roots[0].kind, RootKind::Default);
+            Self { fake, app, game }
+        }
+
+        pub fn library(&self) -> Library {
+            self.app.library(self.game.id, true).unwrap()
+        }
+
+        pub fn key(&self, dlc_name: &str) -> String {
+            self.game.default_mods_dir().join(dlc_name).to_string_lossy().into_owned()
+        }
+
+        pub fn enabled(&self) -> Vec<String> {
+            crate::modlist::read_enabled(&self.game).unwrap()
+        }
+    }
+}
