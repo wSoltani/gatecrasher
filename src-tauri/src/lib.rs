@@ -1,4 +1,13 @@
-use tauri::Manager;
+mod commands;
+mod updates;
+
+use std::sync::Arc;
+
+use gatecrasher_core::App;
+use tauri::{Emitter, Manager};
+
+/// The channel the core's events reach the window on.
+const EVENT: &str = "gatecrasher";
 
 pub fn run() {
     tauri::Builder::default()
@@ -13,6 +22,18 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let core: Arc<App> = App::open(&app.path().app_data_dir()?, move |event| {
+                if let Err(error) = handle.emit(EVENT, event) {
+                    log::warn!("could not send an event to the window: {error}");
+                }
+            })?;
+            app.manage(core);
+            app.manage(updates::Pending::default());
+            Ok(())
+        })
+        .invoke_handler(commands::handler())
         .run(tauri::generate_context!())
         .expect("failed to start Gatecrasher");
 }

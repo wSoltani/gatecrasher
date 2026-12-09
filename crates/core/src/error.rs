@@ -55,7 +55,7 @@ impl Error {
             Self::Network(_) => ErrorKind::Network,
             Self::Archive(_) => ErrorKind::Archive,
             Self::NoMod => ErrorKind::NoMod,
-            Self::Workshop(problem) => ErrorKind::Workshop(*problem),
+            Self::Workshop(_) => ErrorKind::Workshop,
             Self::Cancelled => ErrorKind::Cancelled,
             Self::BadLink(_) => ErrorKind::BadLink,
             Self::NotAGameFolder(_) => ErrorKind::NotAGameFolder,
@@ -75,7 +75,7 @@ pub enum ErrorKind {
     Network,
     Archive,
     NoMod,
-    Workshop(crate::workshop::Problem),
+    Workshop,
     Cancelled,
     BadLink,
     NotAGameFolder,
@@ -84,15 +84,23 @@ pub enum ErrorKind {
     Invalid,
 }
 
+/// An error as the interface receives it: a kind to word the message from, the technical
+/// message for the log, and the thing it is about when there is one.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ErrorReport {
     pub kind: ErrorKind,
     pub message: String,
+    pub subject: Option<String>,
 }
 
 impl From<&Error> for ErrorReport {
     fn from(error: &Error) -> Self {
-        Self { kind: error.kind(), message: error.to_string() }
+        let subject = match error {
+            Error::Io { path, .. } | Error::NotAGameFolder(path) => Some(path.display().to_string()),
+            Error::BadLink(entry) | Error::NotFound(entry) | Error::Invalid(entry) => Some(entry.clone()),
+            _ => None,
+        };
+        Self { kind: error.kind(), message: error.to_string(), subject }
     }
 }
