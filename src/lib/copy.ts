@@ -119,13 +119,25 @@ export function fixDone(fix: Fix, finding: Finding): string {
 
 export const CHECK_TITLES: Record<Check, string> = {
   highlander: "Community Highlander",
-  missingRequired: "Missing required mods",
+  missingRequired: "Missing required mod",
   incompatible: "Incompatible mods",
   wrongGame: "Wrong game",
   duplicate: "Duplicate IDs",
-  classClash: "Class-override clashes",
-  runOrderCycle: "Run-order cycles",
+  classClash: "Class-override clash",
+  runOrderCycle: "Run-order cycle",
   missingFlag: "RequiresXPACK missing",
+};
+
+/** What a check says when it finds nothing. */
+export const CHECK_PASSED: Record<Check, string> = {
+  highlander: "Community Highlander is installed and on",
+  missingRequired: "Required mods are on",
+  incompatible: "No incompatible mods on",
+  wrongGame: "Every mod on is for this game",
+  duplicate: "No duplicate mod IDs",
+  classClash: "No class-override clashes",
+  runOrderCycle: "Run order has no cycles",
+  missingFlag: "Every WotC mod has RequiresXPACK",
 };
 
 export function fixLabel(fix: Fix, finding?: Finding): string {

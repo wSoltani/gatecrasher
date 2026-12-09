@@ -21,9 +21,8 @@ import { useProfiles, useSwitchProfile } from "@/app/profiles";
 import { useUi } from "@/app/store";
 import { Kbd } from "@/components/ui/badges";
 import { scrim } from "@/components/ui/dialog";
-import { ARCHIVE_EXTENSIONS } from "@/features/install/InstallDialog";
+import { pickArchive } from "@/features/install/pick";
 import { cn } from "@/lib/cn";
-import { files } from "@/lib/ipc";
 import { GET_TABS } from "@/screens/get/tabs";
 import { SETTINGS_SECTIONS } from "@/screens/settings/sections";
 
@@ -100,12 +99,7 @@ function useCommands(query: string): Command[] {
         group: "Actions",
         label: "Install from file",
         icon: FileZip,
-        run: () =>
-          void files
-            .pick({ title: "Choose a mod archive", extensions: ARCHIVE_EXTENSIONS })
-            .then((path) => {
-              if (path) useUi.getState().openInstall({ path, origin: "manual" });
-            }),
+        run: () => void pickArchive(),
       },
       {
         id: "rescan",

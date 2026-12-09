@@ -8,6 +8,7 @@ import { fixDone, fixLabel, nameOf } from "@/lib/copy";
 import { call } from "@/lib/ipc";
 import { KNOWN_WORKSHOP_IDS, nexusSearchUrl, openUrl, openWorkshopSearch } from "@/lib/links";
 import type { Finding, Fix } from "@/lib/types";
+import { useWorkshop } from "@/screens/get/workshop";
 
 function keepLabel(
   fix: Extract<Fix, { kind: "keepCopy" }>,
@@ -46,7 +47,8 @@ export function FixButtons({ finding, onLeave }: { finding: Finding; onLeave?: (
           if (known === undefined)
             return void openWorkshopSearch(nameOf(fix.name)).catch(showError);
           onLeave?.();
-          void navigate(`/get/workshop?link=${known}`);
+          void useWorkshop.getState().lookUp(String(known));
+          void navigate("/get/workshop");
         };
         return [
           <Button key="workshop" size="sm" icon={MagnifyingGlass} onClick={findOnWorkshop}>

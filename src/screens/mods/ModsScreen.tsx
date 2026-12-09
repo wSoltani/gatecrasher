@@ -28,10 +28,10 @@ import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { DropArea, EmptyState, ErrorBlock, Skeleton, Spinner } from "@/components/ui/surfaces";
 import { PageHead } from "@/components/ui/text";
 import { guarded, UnsavedDialog } from "@/features/config/guard";
-import { ARCHIVE_EXTENSIONS } from "@/features/install/InstallDialog";
+import { pickArchive, pickModFolder } from "@/features/install/pick";
 import { errorText, rowProblem } from "@/lib/copy";
 import { editionName } from "@/lib/format";
-import { files, reportOf } from "@/lib/ipc";
+import { reportOf } from "@/lib/ipc";
 import { NEXUS_URL, openUrl } from "@/lib/links";
 import type { Library, Mod } from "@/lib/types";
 
@@ -47,19 +47,9 @@ const ROW_GAP = 2;
 
 function useAddMods() {
   const navigate = useNavigate();
-  const { openInstall } = useUi.getState();
   return {
-    fromFile: async () => {
-      const path = await files.pick({
-        title: "Choose a mod archive",
-        extensions: ARCHIVE_EXTENSIONS,
-      });
-      if (path) openInstall({ path, origin: "manual" });
-    },
-    fromFolder: async () => {
-      const path = await files.pickFolder("Choose a mod folder");
-      if (path) openInstall({ path, origin: "manual" });
-    },
+    fromFile: () => void pickArchive(),
+    fromFolder: () => void pickModFolder(),
     workshop: () => void navigate("/get/workshop"),
     nexus: () => {
       openUrl(NEXUS_URL).catch(showError);
@@ -85,10 +75,10 @@ function AddModsMenu({ disabled }: { disabled: boolean }) {
         </Button>
       }
     >
-      <MenuItem icon={FileZip} onClick={() => void add.fromFile()}>
+      <MenuItem icon={FileZip} onClick={add.fromFile}>
         Install from file
       </MenuItem>
-      <MenuItem icon={FolderOpen} onClick={() => void add.fromFolder()}>
+      <MenuItem icon={FolderOpen} onClick={add.fromFolder}>
         Install from folder
       </MenuItem>
       <MenuSeparator />
@@ -144,10 +134,10 @@ function NoMods() {
         title="Drop a mod archive or folder here"
         description=".zip, .7z, .rar or a folder with a .XComMod file"
       >
-        <Button icon={FileZip} onClick={() => void add.fromFile()}>
+        <Button icon={FileZip} onClick={add.fromFile}>
           Choose file
         </Button>
-        <Button icon={FolderOpen} onClick={() => void add.fromFolder()}>
+        <Button icon={FolderOpen} onClick={add.fromFolder}>
           Choose folder
         </Button>
       </DropArea>

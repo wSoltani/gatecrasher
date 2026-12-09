@@ -1,7 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createHashRouter, Navigate, RouterProvider } from "react-router";
 
 import { AppProvider, useApp } from "@/app/context";
+import { queryClient } from "@/app/query";
 import { Shell } from "@/app/Shell";
 import { Toaster } from "@/components/ui/toast";
 import { ActivityScreen } from "@/screens/activity/ActivityScreen";
@@ -12,10 +13,6 @@ import { ModsScreen } from "@/screens/mods/ModsScreen";
 import { ProfilesScreen } from "@/screens/profiles/ProfilesScreen";
 import { SettingsScreen } from "@/screens/settings/SettingsScreen";
 import { SetupScreen } from "@/screens/setup/SetupScreen";
-
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
-});
 
 function Gate() {
   const { settings, game } = useApp();

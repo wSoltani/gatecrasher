@@ -19,7 +19,7 @@ import { call, files, reportOf } from "@/lib/ipc";
 import { CORE_DLC_NAMES } from "@/lib/links";
 import type { ErrorReport, InstallPlan, PlannedMod } from "@/lib/types";
 
-export const ARCHIVE_EXTENSIONS = ["zip", "7z", "rar"];
+import { ARCHIVE_EXTENSIONS } from "./pick";
 
 const isArchive = (name: string) =>
   ARCHIVE_EXTENSIONS.some((extension) => name.toLowerCase().endsWith(`.${extension}`));
