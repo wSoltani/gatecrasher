@@ -1,0 +1,282 @@
+//! Finds XCOM 2 installs from Steam, Epic and GOG, or from a folder the user picks.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, Result};
+use crate::game::{EPIC_APP_NAME, Edition, STEAM_APP_ID, Store, WOTC_FOLDER};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundInstall {
+    pub store: Store,
+    pub root: PathBuf,
+    pub editions: Vec<Edition>,
+    pub workshop_dir: Option<PathBuf>,
+}
+
+/// Probes every store. A store that isn't installed simply contributes nothing.
+pub fn detect() -> Vec<FoundInstall> {
+    let mut found: Vec<FoundInstall> = Vec::new();
+    for install in steam::installs().into_iter().chain(epic::installs()).chain(gog::installs()) {
+        if !found.iter().any(|known| same_path(&known.root, &install.root)) {
+            found.push(install);
+        }
+    }
+    found
+}
+
+/// Accepts the install folder or any folder inside it that leads to `XCom2.exe`.
+pub fn inspect_folder(picked: &Path) -> Result<FoundInstall> {
+    let hit = picked
+        .ancestors()
+        .find(|folder| !editions(folder).is_empty())
+        .ok_or_else(|| Error::NotAGameFolder(picked.to_owned()))?;
+    let inside_wotc = hit.file_name().is_some_and(|name| name.eq_ignore_ascii_case(WOTC_FOLDER));
+    let root = hit.parent().filter(|_| inside_wotc).unwrap_or(hit);
+    Ok(FoundInstall {
+        store: guess_store(root),
+        root: root.to_owned(),
+        editions: editions(root),
+        workshop_dir: steam::workshop_dir_for(root),
+    })
+}
+
+fn install_at(store: Store, root: PathBuf) -> Option<FoundInstall> {
+    let editions = editions(&root);
+    let workshop_dir = if store == Store::Steam { steam::workshop_dir_for(&root) } else { None };
+    (!editions.is_empty()).then_some(FoundInstall { store, root, editions, workshop_dir })
+}
+
+fn editions(root: &Path) -> Vec<Edition> {
+    Edition::ALL.into_iter().filter(|edition| edition.exe(root).is_file()).collect()
+}
+
+fn guess_store(root: &Path) -> Store {
+    let has = |predicate: &dyn Fn(&str) -> bool| {
+        fs::read_dir(root).is_ok_and(|entries| {
+            entries
+                .flatten()
+                .any(|entry| predicate(&entry.file_name().to_string_lossy().to_ascii_lowercase()))
+        })
+    };
+    if root.components().any(|part| part.as_os_str().eq_ignore_ascii_case("steamapps")) {
+        Store::Steam
+    } else if has(&|name| name == ".egstore") {
+        Store::Epic
+    } else if has(&|name| name.starts_with("goggame-")) {
+        Store::Gog
+    } else {
+        Store::Other
+    }
+}
+
+fn same_path(left: &Path, right: &Path) -> bool {
+    let normalise =
+        |path: &Path| path.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase();
+    normalise(left) == normalise(right)
+}
+
+mod steam {
+    use super::*;
+
+    pub fn installs() -> Vec<FoundInstall> {
+        steam_dirs()
+            .iter()
+            .flat_map(|steam| libraries(steam))
+            .filter_map(|library| {
+                let manifest = library.join("steamapps").join(format!("appmanifest_{STEAM_APP_ID}.acf"));
+                let folder = vdf_value(&fs::read_to_string(manifest).ok()?, "installdir")?;
+                install_at(Store::Steam, library.join("steamapps").join("common").join(folder))
+            })
+            .collect()
+    }
+
+    /// `<library>\steamapps\workshop\content\268500` for a game under `<library>\steamapps\common`.
+    pub fn workshop_dir_for(root: &Path) -> Option<PathBuf> {
+        let steamapps = root
+            .ancestors()
+            .find(|folder| folder.file_name().is_some_and(|name| name.eq_ignore_ascii_case("steamapps")))?;
+        Some(steamapps.join("workshop").join("content").join(STEAM_APP_ID))
+    }
+
+    fn libraries(steam: &Path) -> Vec<PathBuf> {
+        let listed = fs::read_to_string(steam.join("steamapps").join("libraryfolders.vdf"))
+            .map(|vdf| vdf_values(&vdf, "path").into_iter().map(PathBuf::from).collect::<Vec<_>>())
+            .unwrap_or_default();
+        let mut libraries = vec![steam.to_owned()];
+        for library in listed {
+            if !libraries.iter().any(|known| same_path(known, &library)) {
+                libraries.push(library);
+            }
+        }
+        libraries
+    }
+
+    /// Every value stored under `key` in Valve's text key-value format.
+    pub fn vdf_values(vdf: &str, key: &str) -> Vec<String> {
+        vdf.lines()
+            .filter_map(|line| {
+                let mut quoted = line.trim().split('"').skip(1).step_by(2);
+                let name = quoted.next()?;
+                let value = quoted.next()?;
+                name.eq_ignore_ascii_case(key).then(|| value.replace("\\\\", "\\"))
+            })
+            .collect()
+    }
+
+    pub fn vdf_value(vdf: &str, key: &str) -> Option<String> {
+        vdf_values(vdf, key).into_iter().next()
+    }
+
+    #[cfg(windows)]
+    fn steam_dirs() -> Vec<PathBuf> {
+        use winreg::RegKey;
+        use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+
+        let read = |hive, key: &str, value: &str| {
+            RegKey::predef(hive).open_subkey(key).and_then(|key| key.get_value::<String, _>(value)).ok()
+        };
+        [
+            read(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath"),
+            read(HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
+            read(HKEY_LOCAL_MACHINE, r"SOFTWARE\Valve\Steam", "InstallPath"),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|path| PathBuf::from(path.replace('/', "\\")))
+        .filter(|path| path.is_dir())
+        .collect()
+    }
+
+    #[cfg(not(windows))]
+    fn steam_dirs() -> Vec<PathBuf> {
+        Vec::new()
+    }
+}
+
+mod epic {
+    use super::*;
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct Manifest {
+        app_name: String,
+        install_location: PathBuf,
+    }
+
+    pub fn installs() -> Vec<FoundInstall> {
+        let Some(manifests) = manifests_dir() else { return Vec::new() };
+        installs_in(&manifests)
+    }
+
+    pub fn installs_in(manifests: &Path) -> Vec<FoundInstall> {
+        let Ok(entries) = fs::read_dir(manifests) else { return Vec::new() };
+        entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("item")))
+            .filter_map(|path| serde_json::from_slice::<Manifest>(&fs::read(path).ok()?).ok())
+            .filter(|manifest| manifest.app_name.eq_ignore_ascii_case(EPIC_APP_NAME))
+            .filter_map(|manifest| install_at(Store::Epic, manifest.install_location))
+            .collect()
+    }
+
+    fn manifests_dir() -> Option<PathBuf> {
+        let program_data = std::env::var_os("ProgramData")?;
+        Some(
+            PathBuf::from(program_data).join("Epic").join("EpicGamesLauncher").join("Data").join("Manifests"),
+        )
+    }
+}
+
+mod gog {
+    use super::*;
+
+    #[cfg(windows)]
+    pub fn installs() -> Vec<FoundInstall> {
+        use winreg::RegKey;
+        use winreg::enums::HKEY_LOCAL_MACHINE;
+
+        use crate::game::GOG_PRODUCT_ID;
+
+        [r"SOFTWARE\WOW6432Node\GOG.com\Games", r"SOFTWARE\GOG.com\Games"]
+            .into_iter()
+            .filter_map(|games| {
+                RegKey::predef(HKEY_LOCAL_MACHINE)
+                    .open_subkey(format!(r"{games}\{GOG_PRODUCT_ID}"))
+                    .and_then(|key| key.get_value::<String, _>("path"))
+                    .ok()
+            })
+            .filter_map(|path| install_at(Store::Gog, PathBuf::from(path)))
+            .collect()
+    }
+
+    #[cfg(not(windows))]
+    pub fn installs() -> Vec<FoundInstall> {
+        Vec::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fake_install(root: &Path, editions: &[Edition]) {
+        for edition in editions {
+            let exe = edition.exe(root);
+            fs::create_dir_all(exe.parent().unwrap()).unwrap();
+            fs::write(exe, "").unwrap();
+        }
+    }
+
+    #[test]
+    fn reads_library_paths_and_install_folder_from_vdf() {
+        let vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\Games\"\n\t}\n}";
+        assert_eq!(steam::vdf_values(vdf, "path"), ["C:\\Program Files (x86)\\Steam", "D:\\Games"]);
+        assert_eq!(
+            steam::vdf_value("\t\"installdir\"\t\t\"XCOM 2\"", "installdir").as_deref(),
+            Some("XCOM 2")
+        );
+    }
+
+    #[test]
+    fn finds_the_install_from_any_folder_inside_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().join("steamapps").join("common").join("XCOM 2");
+        fake_install(&root, &[Edition::Base, Edition::Wotc]);
+
+        let found = inspect_folder(&Edition::Wotc.exe(&root)).unwrap();
+        assert_eq!(found.root, root);
+        assert_eq!(found.editions, [Edition::Base, Edition::Wotc]);
+        assert_eq!(found.store, Store::Steam);
+        assert_eq!(found.workshop_dir, Some(folder.path().join("steamapps/workshop/content/268500")));
+    }
+
+    #[test]
+    fn a_folder_without_the_game_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        assert!(matches!(inspect_folder(folder.path()), Err(Error::NotAGameFolder(_))));
+    }
+
+    #[test]
+    fn reads_epic_manifests_and_recognises_the_store_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().join("XCOM2");
+        fake_install(&root, &[Edition::Wotc]);
+        fs::create_dir_all(root.join(".egstore")).unwrap();
+        let manifests = folder.path().join("Manifests");
+        fs::create_dir_all(&manifests).unwrap();
+        let manifest =
+            serde_json::json!({ "AppName": EPIC_APP_NAME, "InstallLocation": root, "LaunchExecutable": "x" });
+        fs::write(manifests.join("A.item"), manifest.to_string()).unwrap();
+        fs::write(manifests.join("B.item"), r#"{"AppName":"other","InstallLocation":"C:\\Else"}"#).unwrap();
+
+        let found = epic::installs_in(&manifests);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].editions, [Edition::Wotc]);
+        assert_eq!(inspect_folder(&root).unwrap().store, Store::Epic);
+    }
+}

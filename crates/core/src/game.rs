@@ -1,0 +1,193 @@
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+pub const STEAM_APP_ID: &str = "268500";
+pub const EPIC_APP_NAME: &str = "3be3c4d681bc46b3b8b26c5df3ae0a18";
+pub const GOG_PRODUCT_ID: &str = "1482002159";
+pub const EXE_NAME: &str = "XCom2.exe";
+pub const WOTC_FOLDER: &str = "XCom2-WarOfTheChosen";
+
+macro_rules! text_enum {
+    ($name:ident { $($variant:ident => $text:literal),+ $(,)? }) => {
+        impl $name {
+            pub fn as_str(self) -> &'static str {
+                match self { $(Self::$variant => $text),+ }
+            }
+
+            pub fn parse(text: &str) -> Option<Self> {
+                match text { $($text => Some(Self::$variant),)+ _ => None }
+            }
+        }
+    };
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Store {
+    Steam,
+    Epic,
+    Gog,
+    Other,
+}
+text_enum!(Store { Steam => "steam", Epic => "epic", Gog => "gog", Other => "other" });
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Edition {
+    Base,
+    Wotc,
+}
+text_enum!(Edition { Base => "base", Wotc => "wotc" });
+
+impl Edition {
+    pub const ALL: [Self; 2] = [Self::Base, Self::Wotc];
+
+    pub fn game_dir(self, root: &Path) -> PathBuf {
+        match self {
+            Self::Base => root.to_owned(),
+            Self::Wotc => root.join(WOTC_FOLDER),
+        }
+    }
+
+    pub fn exe(self, root: &Path) -> PathBuf {
+        self.game_dir(root).join("Binaries").join("Win64").join(EXE_NAME)
+    }
+
+    fn documents_folder(self) -> &'static str {
+        match self {
+            Self::Base => "XCOM2",
+            Self::Wotc => "XCOM2 War of the Chosen",
+        }
+    }
+
+    /// Where the game keeps this edition's own ini files, under the user's Documents folder.
+    pub fn default_config_dir(self) -> Option<PathBuf> {
+        let documents = dirs::document_dir()?;
+        Some(documents.join("My Games").join(self.documents_folder()).join("XComGame").join("Config"))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WriteMethod {
+    /// `XComModOptions.ini` in the user's Documents, as the Alternative Mod Launcher does.
+    #[default]
+    User,
+    /// `DefaultModOptions.ini` in the game folder, as Vortex does.
+    Default,
+}
+text_enum!(WriteMethod { User => "user", Default => "default" });
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LaunchMethod {
+    #[default]
+    Direct,
+    Store,
+}
+text_enum!(LaunchMethod { Direct => "direct", Store => "store" });
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RootKind {
+    /// `XComGame\Mods` inside the game folder, which the game always reads.
+    Default,
+    /// Steam's Workshop folder for XCOM 2.
+    Workshop,
+    Custom,
+}
+text_enum!(RootKind { Default => "default", Workshop => "workshop", Custom => "custom" });
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModRoot {
+    pub path: PathBuf,
+    pub kind: RootKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LaunchOptions {
+    pub flags: Vec<String>,
+    pub language: Option<String>,
+    pub extra: String,
+}
+
+impl Default for LaunchOptions {
+    fn default() -> Self {
+        Self { flags: vec!["-review".into(), "-noRedScreens".into()], language: None, extra: String::new() }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Game {
+    pub id: i64,
+    pub store: Store,
+    pub edition: Edition,
+    pub root: PathBuf,
+    pub config_dir: PathBuf,
+    pub mod_roots: Vec<ModRoot>,
+    pub write_method: WriteMethod,
+    pub launch_method: LaunchMethod,
+    pub launch_options: LaunchOptions,
+}
+
+impl Game {
+    pub fn game_dir(&self) -> PathBuf {
+        self.edition.game_dir(&self.root)
+    }
+
+    pub fn exe(&self) -> PathBuf {
+        self.edition.exe(&self.root)
+    }
+
+    pub fn default_config_dir(&self) -> PathBuf {
+        self.game_dir().join("XComGame").join("Config")
+    }
+
+    pub fn default_mods_dir(&self) -> PathBuf {
+        default_mods_dir(&self.root, self.edition)
+    }
+
+    pub fn default_mod_options(&self) -> PathBuf {
+        self.default_config_dir().join("DefaultModOptions.ini")
+    }
+
+    pub fn user_mod_options(&self) -> PathBuf {
+        self.config_dir.join("XComModOptions.ini")
+    }
+
+    pub fn default_engine_ini(&self) -> PathBuf {
+        self.default_config_dir().join("DefaultEngine.ini")
+    }
+
+    pub fn user_engine_ini(&self) -> PathBuf {
+        self.config_dir.join("XComEngine.ini")
+    }
+
+    pub fn launch_log(&self) -> PathBuf {
+        self.config_dir.parent().unwrap_or(&self.config_dir).join("Logs").join("Launch.log")
+    }
+
+    /// The file the enabled list is written to.
+    pub fn mod_options(&self) -> PathBuf {
+        match self.write_method {
+            WriteMethod::User => self.user_mod_options(),
+            WriteMethod::Default => self.default_mod_options(),
+        }
+    }
+
+    /// The folder new mods are installed into: the first one that isn't Steam's.
+    pub fn install_root(&self) -> PathBuf {
+        self.mod_roots
+            .iter()
+            .find(|root| root.kind != RootKind::Workshop)
+            .map_or_else(|| self.default_mods_dir(), |root| root.path.clone())
+    }
+}
+
+pub fn default_mods_dir(root: &Path, edition: Edition) -> PathBuf {
+    edition.game_dir(root).join("XComGame").join("Mods")
+}
