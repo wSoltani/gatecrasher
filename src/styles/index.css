@@ -259,6 +259,16 @@
   text-box: trim-both cap alphabetic;
 }
 
+/* A one-line label that ends in an ellipsis without clipping the letters the cap trim leaves outside its box. */
+@utility cap-truncate {
+  text-box: trim-both cap alphabetic;
+  min-width: 0;
+  overflow-x: clip;
+  overflow-y: visible;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @utility sr-only {
   position: absolute;
   width: 1px;

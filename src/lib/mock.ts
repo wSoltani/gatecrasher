@@ -1,0 +1,1299 @@
+/**
+ * A stand-in for the Rust core, used when the page runs in a plain browser: for interface
+ * work, screenshots and tests. It is loaded on demand and never inside the app itself.
+ *
+ * `?mock=` in the address picks a starting state: `first-run`, `empty`, `running`, `crashed`,
+ * `update`, `slow`.
+ */
+import type { Backend, Command } from "./ipc";
+import type {
+  Activity,
+  AppEvent,
+  BackupEntry,
+  Change,
+  Commands,
+  CoreModStatus,
+  ErrorReport,
+  Finding,
+  Game,
+  Library,
+  Lookup,
+  Mod,
+  Profile,
+  Recycled,
+  Settings,
+  Source,
+  Waiting,
+} from "./types";
+
+const scenario = new URLSearchParams(window.location.search).get("mock") ?? "";
+const NOW = Math.floor(Date.UTC(2026, 11, 9, 14, 30) / 1000);
+const DAY = 86_400;
+
+const ART = [
+  ["#1e4a52", "#0e1a1d", "#3a2a12"],
+  ["#3a1f1f", "#151012", "#2d3a1a"],
+  ["#2a2440", "#111018", "#1a2f3a"],
+  ["#2f2a1a", "#121110", "#1a2a3a"],
+  ["#1a2f26", "#0f1412", "#3a1a2a"],
+  ["#33261a", "#14100c", "#1a2440"],
+  ["#1a2440", "#0d1018", "#2a3a1a"],
+  ["#3a2a30", "#141012", "#1e3a40"],
+  ["#24303a", "#0e1114", "#3a301a"],
+  ["#3a1a24", "#120d10", "#1a3a33"],
+  ["#283a1a", "#10140c", "#2a1a3a"],
+  ["#1a3a3a", "#0c1414", "#3a241a"],
+] as const;
+
+function art(index: number): string {
+  const [from, middle, to] = ART[index % ART.length] ?? ART[0];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="336" height="200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset=".58" stop-color="${middle}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="336" height="200" fill="url(#g)"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+const MODS_DIR = "C:\\Games\\XCOM2\\XCom2-WarOfTheChosen\\XComGame\\Mods";
+
+interface Seed {
+  title: string;
+  dlcName: string;
+  source: Source;
+  on: boolean;
+  size: number;
+  daysAgo: number;
+  category?: string;
+  description?: string;
+  workshopId?: number;
+  requires?: string[];
+  replaces?: string[];
+  tags?: string[];
+}
+
+const SEEDS: Seed[] = [
+  {
+    title: "Community Highlander",
+    dlcName: "X2WOTCCommunityHighlander",
+    source: "workshop",
+    on: true,
+    size: 4.1e6,
+    daysAgo: 37,
+    category: "Framework",
+    workshopId: 1134256495,
+    tags: ["Core", "Must have"],
+    description: "A shared base that lets many War of the Chosen mods run together.",
+  },
+  {
+    title: "Covert Infiltration",
+    dlcName: "CovertInfiltration",
+    source: "workshop",
+    on: true,
+    size: 27e6,
+    daysAgo: 34,
+    category: "Gameplay",
+    workshopId: 2207278045,
+    requires: ["X2WOTCCommunityHighlander", "ModConfigMenu"],
+    description:
+      "Turns missions into infiltrations: squads go out ahead of time and the clock runs while they hide.",
+  },
+  {
+    title: "Proficiency Class Pack",
+    dlcName: "ProficiencyClassPack",
+    source: "nexus",
+    on: false,
+    size: 38e6,
+    daysAgo: 42,
+    category: "Classes",
+    description: "Twelve new soldier classes built around a single proficiency each.",
+  },
+  {
+    title: "Robojumper Squad Select",
+    dlcName: "robojumperSquadSelect",
+    source: "workshop",
+    on: true,
+    size: 2.4e6,
+    daysAgo: 30,
+    category: "UI",
+    workshopId: 1122974240,
+  },
+  {
+    title: "Let's Talk About Gear",
+    dlcName: "LetsTalkAboutGear",
+    source: "manual",
+    on: true,
+    size: 0.6e6,
+    daysAgo: 12,
+    category: "UI",
+  },
+  {
+    title: "Mod Config Menu",
+    dlcName: "ModConfigMenu",
+    source: "gitHub",
+    on: false,
+    size: 0.9e6,
+    daysAgo: 20,
+    category: "Framework",
+  },
+  {
+    title: "Instant Avenger Menus",
+    dlcName: "InstantAvengerMenus",
+    source: "nexus",
+    on: true,
+    size: 1.2e6,
+    daysAgo: 38,
+    category: "UI",
+    replaces: ["UIArmory_MainMenu", "UIAvengerShortcuts"],
+  },
+  {
+    title: "Detailed Soldier Lists",
+    dlcName: "DetailedSoldierLists",
+    source: "workshop",
+    on: true,
+    size: 1.8e6,
+    daysAgo: 25,
+    category: "UI",
+    workshopId: 1458945379,
+  },
+  {
+    title: "Faster Avenger",
+    dlcName: "FasterAvenger",
+    source: "workshop",
+    on: true,
+    size: 0.4e6,
+    daysAgo: 22,
+    category: "UI",
+    workshopId: 1130817270,
+    replaces: ["UIArmory_MainMenu"],
+  },
+  {
+    title: "Long War of the Chosen Alien Pack",
+    dlcName: "LWOTC_AlienPack",
+    source: "workshop",
+    on: true,
+    size: 212e6,
+    daysAgo: 60,
+    category: "Aliens",
+    workshopId: 2683996590,
+  },
+  {
+    title: "Yet Another F1",
+    dlcName: "YetAnotherF1",
+    source: "workshop",
+    on: true,
+    size: 0.7e6,
+    daysAgo: 3,
+    category: "UI",
+    workshopId: 1128263618,
+  },
+  {
+    title: "Stop Wasting My Time",
+    dlcName: "StopWastingMyTime",
+    source: "workshop",
+    on: false,
+    size: 0.3e6,
+    daysAgo: 50,
+    category: "Gameplay",
+    workshopId: 1123174832,
+  },
+];
+
+const FILLER = [
+  "Additional Icons",
+  "Better Second Wave",
+  "Blackmarket Usage",
+  "Cost Based Ability Colors",
+  "Evac All",
+  "Extract Corpses",
+  "Free Camera Rotation",
+  "Gotcha Again",
+  "Grimy's Loot Mod",
+  "Hack Plus",
+  "Iridar's Weapon Skin Replacer",
+  "Loot Mist",
+  "Mission Award Variety",
+  "More Photobooth Options",
+  "New Target Icons",
+  "Overwatch All",
+  "Peek From Concealment",
+  "Perfect Information",
+  "Quick Soldier Info",
+  "Revival Protocol Fixes",
+  "Show Enemies On Mission Planning",
+  "Squad Notoriety",
+  "Tactical Kill Counter",
+  "True Retroactive AWC",
+  "Unrestricted Customization",
+  "Upcoming Events Bars",
+  "Use My Class",
+  "Weapon Skin Replacer",
+  "WOTC Simple Reward Decks",
+  "Zzz Fog Of War Tweaks",
+];
+
+function seedMod(seed: Seed, index: number): Mod {
+  const folder = `${MODS_DIR}\\${seed.dlcName}`;
+  return {
+    key: folder,
+    dlcName: seed.dlcName,
+    title: seed.title,
+    description: seed.description ?? "",
+    category: seed.category ?? null,
+    tags: [],
+    userTags: seed.tags ?? [],
+    folder,
+    source: seed.source,
+    workshopId: seed.workshopId ?? null,
+    version: seed.dlcName === "X2WOTCCommunityHighlander" ? "1.30.0" : null,
+    requiresXpack: true,
+    image: art(index),
+    size: seed.size,
+    installedAt: NOW - seed.daysAgo * DAY,
+    enabled: seed.on,
+    broken: false,
+    hasArchive: seed.source !== "manual",
+    usesHighlander: (seed.requires ?? []).includes("X2WOTCCommunityHighlander"),
+    configFiles:
+      seed.dlcName === "CovertInfiltration"
+        ? ["Config/XComGameCore.ini", "Config/XComUI.ini"]
+        : ["Config/XComGame.ini"],
+    declarations: seed.requires
+      ? [
+          {
+            subject: seed.dlcName,
+            displayName: null,
+            required: seed.requires,
+            incompatible: seed.dlcName === "CovertInfiltration" ? ["LongWarOfTheChosen"] : [],
+            ignoreRequired: [],
+            runBefore: [],
+            runAfter: seed.requires,
+            runGroup: "standard",
+          },
+        ]
+      : [],
+    overrides: (seed.replaces ?? []).map((baseClass) => ({
+      baseClass,
+      modClass: `${seed.dlcName}_${baseClass}`,
+    })),
+    error: null,
+  };
+}
+
+function seedMods(): Mod[] {
+  const filler = FILLER.map<Seed>((title, index) => ({
+    title,
+    dlcName: title.replace(/[^A-Za-z0-9]/g, ""),
+    source: index % 5 === 0 ? "nexus" : "workshop",
+    on: index !== 12,
+    size: (0.2 + ((index * 7) % 23)) * 1e6,
+    daysAgo: 5 + index * 3,
+    category: ["UI", "Gameplay", "Cosmetic"][index % 3],
+    workshopId: index % 5 === 0 ? undefined : 1_500_000_000 + index * 7919,
+  }));
+  const mods = [...SEEDS, ...filler].map(seedMod);
+  const steam = mods.find((mod) => mod.dlcName === "LWOTC_AlienPack");
+  if (steam) steam.source = "workshop";
+  return mods;
+}
+
+function game(id: number, store: Game["store"], edition: Game["edition"], root: string): Game {
+  const wotc = edition === "wotc";
+  const gameDir = wotc ? `${root}\\XCom2-WarOfTheChosen` : root;
+  const documents = `C:\\Users\\Commander\\Documents\\My Games\\${wotc ? "XCOM2 War of the Chosen" : "XCOM2"}`;
+  const modRoots: Game["modRoots"] = [{ path: `${gameDir}\\XComGame\\Mods`, kind: "default" }];
+  if (store === "steam")
+    modRoots.push({
+      path: "D:\\SteamLibrary\\steamapps\\workshop\\content\\268500",
+      kind: "workshop",
+    });
+  return {
+    id,
+    store,
+    edition,
+    root,
+    configDir: `${documents}\\XComGame\\Config`,
+    modRoots,
+    writeMethod: "user",
+    launchMethod: "direct",
+    launchOptions: { flags: ["-review", "-noRedScreens"], language: null, extra: "" },
+  };
+}
+
+interface State {
+  settings: Settings;
+  games: Game[];
+  mods: Map<number, Mod[]>;
+  profiles: Profile[];
+  ignored: Set<string>;
+  activity: (Activity & { restore?: () => void })[];
+  waiting: Waiting[];
+  recycled: (Recycled & { mod: Mod })[];
+  backups: BackupEntry[];
+  running: boolean;
+  crashed: boolean;
+  configs: Map<string, { text: string; original: string }>;
+  nextId: number;
+}
+
+const firstRun = scenario === "first-run";
+
+const state: State = {
+  settings: {
+    theme: "dark",
+    channel: "stable",
+    checkUpdatesOnStart: true,
+    backupsToKeep: 20,
+    setupDone: !firstRun,
+    activeGame: firstRun ? null : 1,
+    turnOnAfterInstall: true,
+    keepArchives: true,
+  },
+  games: firstRun
+    ? []
+    : [
+        game(1, "epic", "wotc", "C:\\Games\\XCOM2"),
+        game(2, "epic", "base", "C:\\Games\\XCOM2"),
+        game(3, "steam", "wotc", "D:\\SteamLibrary\\steamapps\\common\\XCOM 2"),
+        game(4, "steam", "base", "D:\\SteamLibrary\\steamapps\\common\\XCOM 2"),
+      ],
+  mods: new Map(),
+  profiles: [],
+  ignored: new Set(),
+  activity: [],
+  waiting: [
+    {
+      workshopId: 2567230730,
+      name: "[WOTC] Covert Infiltration",
+      size: "34 MB",
+      url: "https://ouo.io/PCNwaQ",
+      addedAt: NOW - DAY,
+      openedAt: NOW - DAY,
+    },
+    {
+      workshopId: 1127539414,
+      name: "Evac All - WotC",
+      size: "1 MB",
+      url: "https://ouo.io/example",
+      addedAt: NOW - 2 * DAY,
+      openedAt: null,
+    },
+  ],
+  recycled: [],
+  backups: [],
+  running: scenario === "running",
+  crashed: scenario === "crashed",
+  configs: new Map(),
+  nextId: 100,
+};
+
+const emptyGames = scenario === "empty";
+state.mods.set(1, emptyGames ? [] : seedMods());
+state.mods.set(
+  2,
+  emptyGames
+    ? []
+    : seedMods()
+        .slice(12, 21)
+        .map((mod) => ({
+          ...mod,
+          requiresXpack: false,
+          key: mod.key.replace("\\XCom2-WarOfTheChosen", ""),
+          folder: mod.folder.replace("\\XCom2-WarOfTheChosen", ""),
+        })),
+);
+state.mods.set(3, []);
+state.mods.set(4, []);
+for (const each of state.games) {
+  const enabled = (state.mods.get(each.id) ?? [])
+    .filter((mod) => mod.enabled)
+    .map((mod) => mod.dlcName);
+  state.profiles.push({
+    id: each.id,
+    gameId: each.id,
+    name: "Default",
+    mods: enabled,
+    active: true,
+    createdAt: NOW - 40 * DAY,
+    usedAt: NOW,
+  });
+}
+if (!firstRun) {
+  state.profiles.push(
+    {
+      id: 50,
+      gameId: 1,
+      name: "Covert ops run",
+      mods: ["X2WOTCCommunityHighlander", "CovertInfiltration", "ModConfigMenu"],
+      active: false,
+      createdAt: NOW - 20 * DAY,
+      usedAt: NOW - 3 * DAY,
+    },
+    {
+      id: 51,
+      gameId: 1,
+      name: "Vanilla plus",
+      mods: ["X2WOTCCommunityHighlander", "YetAnotherF1"],
+      active: false,
+      createdAt: NOW - 10 * DAY,
+      usedAt: null,
+    },
+  );
+  state.backups.push(
+    {
+      id: 1,
+      gameId: 1,
+      original: `${state.games[0]?.configDir}\\XComModOptions.ini`,
+      stored: "backups\\1",
+      at: NOW - 3600,
+      pristine: false,
+      fileName: "XComModOptions.ini",
+      size: 1840,
+    },
+    {
+      id: 2,
+      gameId: 1,
+      original: `${state.games[0]?.configDir}\\XComModOptions.ini`,
+      stored: "backups\\2",
+      at: NOW - DAY,
+      pristine: false,
+      fileName: "XComModOptions.ini",
+      size: 1795,
+    },
+  );
+}
+
+const SAMPLE_CONFIG = `; Covert Infiltration settings
+[CovertInfiltration.X2InfiltrationMod]
+; Days a squad needs before the mission can start
+DaysToInfiltrate=4
+bAllowOverInfiltrate=true
+SquadSize=(Min=2, Max=6)
+!InfiltrationMissions=()
++InfiltrationMissions=(MissionType="Infiltrate_Supply")
++InfiltrationMissions=(MissionType="Infiltrate_Hack")
+-InfiltrationMissions=(MissionType="GatherSupplies")
+
+; legacy, kept by the author
+OldTimerScale=1.0 ; unused
+this line is not a setting
+`.replace(/\n/g, "\r\n");
+
+function fail(kind: ErrorReport["kind"], message: string, subject: string | null = null): never {
+  throw { kind, message, subject } satisfies ErrorReport;
+}
+
+function gameOf(id: number): Game {
+  return (
+    state.games.find((each) => each.id === id) ?? fail("notFound", "no such game", "That game")
+  );
+}
+
+function modsOf(gameId: number): Mod[] {
+  return state.mods.get(gameId) ?? [];
+}
+
+function findingsOf(gameId: number): Finding[] {
+  const mods = modsOf(gameId);
+  const on = mods.filter((mod) => mod.enabled);
+  const isOn = (dlcName: string) => on.some((mod) => mod.dlcName === dlcName);
+  const ref = (mod: Mod) => ({ key: mod.key, dlcName: mod.dlcName, title: mod.title });
+  const found: Finding[] = [];
+  const base = { blocking: true, target: null, targetInstalled: false, order: [], ignored: false };
+  const highlander = "X2WOTCCommunityHighlander";
+
+  const needing = on.filter((mod) => mod.usesHighlander);
+  if (needing.length > 0 && !isOn(highlander)) {
+    const copy = mods.find((mod) => mod.dlcName === highlander);
+    found.push({
+      ...base,
+      id: "Highlander",
+      check: "highlander",
+      mods: needing.map(ref),
+      target: highlander,
+      targetInstalled: Boolean(copy),
+      fixes: [
+        copy
+          ? { kind: "turnOn", key: copy.key, title: copy.title }
+          : { kind: "installCore", dlcName: highlander },
+      ],
+    });
+  }
+  for (const mod of on) {
+    for (const name of mod.declarations.flatMap((declared) => declared.required)) {
+      if (name === highlander || isOn(name)) continue;
+      const copy = mods.find((other) => other.dlcName === name);
+      found.push({
+        ...base,
+        id: `MissingRequired:${mod.dlcName}:${name}`.toLowerCase(),
+        check: "missingRequired",
+        mods: [ref(mod)],
+        target: copy?.title ?? name,
+        targetInstalled: Boolean(copy),
+        fixes: [
+          copy ? { kind: "turnOn", key: copy.key, title: copy.title } : { kind: "find", name },
+        ],
+      });
+    }
+  }
+  const replaced = new Map<string, Mod[]>();
+  for (const mod of on)
+    for (const { baseClass } of mod.overrides)
+      replaced.set(baseClass, [...(replaced.get(baseClass) ?? []), mod]);
+  for (const [baseClass, clashing] of replaced) {
+    if (clashing.length < 2) continue;
+    found.push({
+      ...base,
+      blocking: false,
+      id: `ClassClash:${baseClass}`.toLowerCase(),
+      check: "classClash",
+      mods: clashing.map(ref),
+      target: baseClass,
+      fixes: clashing.map((mod) => ({ kind: "turnOff", key: mod.key, title: mod.title })),
+    });
+  }
+  return found
+    .map((finding) => ({ ...finding, ignored: state.ignored.has(finding.id) }))
+    .sort((left, right) => Number(left.ignored) - Number(right.ignored));
+}
+
+function library(gameId: number): Library {
+  const profile = state.profiles.find((each) => each.gameId === gameId && each.active);
+  if (profile)
+    profile.mods = modsOf(gameId)
+      .filter((mod) => mod.enabled)
+      .map((mod) => mod.dlcName);
+  return {
+    gameId,
+    mods: structuredClone(modsOf(gameId)).sort(
+      (left, right) =>
+        Number(SEEDS.some((seed) => seed.dlcName === right.dlcName)) -
+        Number(SEEDS.some((seed) => seed.dlcName === left.dlcName)),
+    ),
+    findings: findingsOf(gameId),
+    profile: { id: profile?.id ?? 0, name: profile?.name ?? "Default" },
+    running: state.running,
+    crash: state.crashed
+      ? {
+          lastMod: "CovertInfiltration",
+          log: "C:\\Users\\Commander\\Documents\\My Games\\XCOM2 War of the Chosen\\XComGame\\Logs\\Launch.log",
+        }
+      : null,
+  };
+}
+
+function log(gameId: number | null, change: Change, restore?: () => void): number {
+  const id = state.nextId++;
+  state.activity.unshift({
+    id,
+    gameId,
+    at: Math.floor(Date.now() / 1000),
+    change,
+    canUndo: Boolean(restore),
+    undone: false,
+    backupId: null,
+    restore,
+  });
+  return id;
+}
+
+function snapshotEnabled(gameId: number): () => void {
+  const before = new Map(modsOf(gameId).map((mod) => [mod.key, mod.enabled]));
+  return () => modsOf(gameId).forEach((mod) => (mod.enabled = before.get(mod.key) ?? mod.enabled));
+}
+
+function requireStopped(): void {
+  if (state.running) fail("gameRunning", "XCOM 2 is running");
+}
+
+const listeners = new Set<(event: AppEvent) => void>();
+const emit = (event: AppEvent) => listeners.forEach((listener) => listener(event));
+const wait = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+const CORE: Omit<CoreModStatus, "installed" | "installedVersion" | "updateAvailable">[] = [
+  {
+    dlcName: "X2WOTCCommunityHighlander",
+    name: "Community Highlander",
+    summary: "The shared base most War of the Chosen mods build on",
+    repo: "X2CommunityCore/X2WOTCCommunityHighlander",
+    edition: "wotc",
+    latest: {
+      version: "1.32.0",
+      publishedAt: "2026-11-07T16:56:00Z",
+      assetName: "X2WOTCCommunityHighlander.zip",
+      size: 13_400_000,
+      url: "",
+    },
+    error: null,
+  },
+  {
+    dlcName: "DLC2CommunityHighlander",
+    name: "Highlander for Alien Hunters",
+    summary: "Highlander support for the Alien Hunters DLC",
+    repo: "X2CommunityCore/X2WOTCCommunityHighlander",
+    edition: "wotc",
+    latest: {
+      version: "1.32.0",
+      publishedAt: "2026-11-07T16:56:00Z",
+      assetName: "DLC2CommunityHighlander.zip",
+      size: 638_000,
+      url: "",
+    },
+    error: null,
+  },
+  {
+    dlcName: "X2CommunityHighlander",
+    name: "Community Highlander",
+    summary: "The shared base many base game mods build on",
+    repo: "X2CommunityCore/X2CommunityHighlander",
+    edition: "base",
+    latest: {
+      version: "1.5p1",
+      publishedAt: "2017-08-31T10:57:36Z",
+      assetName: "X2CommunityHighlander1.5p1.zip",
+      size: 12_100_000,
+      url: "",
+    },
+    error: null,
+  },
+];
+
+type Handlers = {
+  [C in Command]: (
+    args: Commands[C]["args"],
+  ) => Commands[C]["reply"] | Promise<Commands[C]["reply"]>;
+};
+
+const handlers: Handlers = {
+  boot: () => ({
+    games: structuredClone(state.games),
+    settings: { ...state.settings },
+    version: __APP_VERSION__,
+  }),
+  save_settings: ({ settings }) => {
+    state.settings = { ...settings };
+    return null;
+  },
+  detect_installs: async () => {
+    await wait(900);
+    return [
+      { store: "epic", root: "C:\\Games\\XCOM2", editions: ["base", "wotc"], workshopDir: null },
+      {
+        store: "steam",
+        root: "D:\\SteamLibrary\\steamapps\\common\\XCOM 2",
+        editions: ["base", "wotc"],
+        workshopDir: "D:\\SteamLibrary\\steamapps\\workshop\\content\\268500",
+      },
+    ];
+  },
+  inspect_game_folder: ({ folder }) =>
+    folder.toLowerCase().includes("xcom")
+      ? { store: "other", root: folder, editions: ["wotc"], workshopDir: null }
+      : fail("notAGameFolder", "no exe", folder),
+  add_install: ({ install }) => {
+    for (const edition of install.editions) {
+      if (state.games.some((each) => each.root === install.root && each.edition === edition))
+        continue;
+      const added = game(state.nextId++, install.store, edition, install.root);
+      state.games.push(added);
+      const mods = state.games.length <= 2 && edition === "wotc" ? seedMods() : [];
+      state.mods.set(added.id, mods);
+    }
+    return structuredClone(state.games);
+  },
+  remove_game: ({ gameId }) => {
+    state.games = state.games.filter((each) => each.id !== gameId);
+    return structuredClone(state.games);
+  },
+  mod_counts: () =>
+    Object.fromEntries(
+      state.games.map((each) => [
+        each.id,
+        { 1: 42, 2: 9, 3: 61, 4: 3 }[each.id] ?? modsOf(each.id).length,
+      ]),
+    ),
+  game_folders: ({ gameId }) => {
+    const found = gameOf(gameId);
+    return {
+      gameDir: found.edition === "wotc" ? `${found.root}\\XCom2-WarOfTheChosen` : found.root,
+      exeFound: true,
+      configDir: found.configDir,
+      configDirExists: true,
+      modRoots: found.modRoots.map((root) => ({
+        ...root,
+        exists: found.id !== 2 || root.kind !== "default",
+      })),
+    };
+  },
+  set_config_dir: ({ gameId, folder }) => Object.assign(gameOf(gameId), { configDir: folder }),
+  add_mod_root: ({ gameId, folder }) => {
+    const found = gameOf(gameId);
+    found.modRoots.push({ path: folder, kind: "custom" });
+    return found;
+  },
+  remove_mod_root: ({ gameId, folder }) => {
+    const found = gameOf(gameId);
+    found.modRoots = found.modRoots.filter((root) => root.path !== folder);
+    return found;
+  },
+  create_mod_root: () => null,
+  set_write_method: ({ gameId, method }) => Object.assign(gameOf(gameId), { writeMethod: method }),
+  set_launch: ({ gameId, method, options }) =>
+    Object.assign(gameOf(gameId), { launchMethod: method, launchOptions: options }),
+  test_writing: async ({ gameId }) => {
+    await wait(500);
+    const found = gameOf(gameId);
+    return {
+      user: { file: `${found.configDir}\\XComModOptions.ini`, error: null },
+      default: {
+        file: `${found.root}\\XComGame\\Config\\DefaultModOptions.ini`,
+        error:
+          found.store === "steam"
+            ? null
+            : { kind: "accessDenied", message: "denied", subject: "DefaultModOptions.ini" },
+      },
+    };
+  },
+  finish_setup: () => {
+    for (const each of state.games) {
+      if (!state.profiles.some((profile) => profile.gameId === each.id)) {
+        state.profiles.push({
+          id: state.nextId++,
+          gameId: each.id,
+          name: "Default",
+          mods: [],
+          active: true,
+          createdAt: NOW,
+          usedAt: NOW,
+        });
+      }
+    }
+    state.settings.setupDone = true;
+    state.settings.activeGame ??=
+      state.games.find((each) => each.edition === "wotc")?.id ?? state.games[0]?.id ?? null;
+    return { ...state.settings };
+  },
+  library: async ({ gameId }) => {
+    if (scenario === "slow") await wait(60_000);
+    return library(gameId);
+  },
+  set_enabled: ({ gameId, keys, enabled }) => {
+    requireStopped();
+    const restore = snapshotEnabled(gameId);
+    const changed = modsOf(gameId).filter((mod) => keys.includes(mod.key));
+    changed.forEach((mod) => (mod.enabled = enabled));
+    const mods = changed.map((mod) => mod.title);
+    const activityId = log(gameId, { kind: enabled ? "turnedOn" : "turnedOff", mods }, restore);
+    return { library: library(gameId), activityId };
+  },
+  remove_mods: ({ gameId, keys }) => {
+    requireStopped();
+    const all = modsOf(gameId);
+    const removed = all.filter((mod) => keys.includes(mod.key));
+    state.mods.set(
+      gameId,
+      all.filter((mod) => !keys.includes(mod.key)),
+    );
+    const entries = removed.map<State["recycled"][number]>((mod) => ({
+      id: state.nextId++,
+      gameId,
+      dlcName: mod.dlcName,
+      title: mod.title,
+      original: mod.folder,
+      stored: `recycle\\${mod.dlcName}`,
+      size: mod.size,
+      removedAt: Math.floor(Date.now() / 1000),
+      mod,
+    }));
+    state.recycled.unshift(...entries);
+    const activityId = log(
+      gameId,
+      { kind: "removed", mods: removed.map((mod) => mod.title) },
+      () => {
+        state.mods.set(gameId, [...modsOf(gameId), ...removed]);
+        state.recycled = state.recycled.filter((item) => !entries.includes(item));
+      },
+    );
+    return { library: library(gameId), activityId };
+  },
+  apply_fix: ({ gameId, fix }) => {
+    if (fix.kind === "turnOn" || fix.kind === "turnOff")
+      return handlers.set_enabled({ gameId, keys: [fix.key], enabled: fix.kind === "turnOn" });
+    return { library: library(gameId), activityId: null };
+  },
+  ignore_finding: ({ gameId, finding, ignored }) => {
+    if (ignored) state.ignored.add(finding);
+    else state.ignored.delete(finding);
+    return library(gameId);
+  },
+  set_mod_tags: ({ gameId, dlcName, tags }) => {
+    modsOf(gameId)
+      .filter((mod) => mod.dlcName === dlcName)
+      .forEach((mod) => (mod.userTags = tags));
+    return null;
+  },
+  set_mod_broken: ({ gameId, dlcName, broken }) => {
+    modsOf(gameId)
+      .filter((mod) => mod.dlcName === dlcName)
+      .forEach((mod) => (mod.broken = broken));
+    return null;
+  },
+  undo: ({ activityId }) => {
+    const entry = state.activity.find((each) => each.id === activityId);
+    if (!entry?.restore || entry.undone)
+      fail("invalid", "gone", "This change can’t be undone any more");
+    entry.restore();
+    entry.undone = true;
+    entry.canUndo = false;
+    return entry.gameId === null ? null : library(entry.gameId);
+  },
+  activity: ({ before, limit }) =>
+    state.activity
+      .filter((entry) => before === null || entry.id < before)
+      .slice(0, limit)
+      .map(({ restore, ...entry }) => entry),
+  read_config: ({ key, file }) => {
+    const id = `${key}/${file}`;
+    const stored = state.configs.get(id) ?? { text: SAMPLE_CONFIG, original: SAMPLE_CONFIG };
+    state.configs.set(id, stored);
+    return { text: stored.text, canRestore: stored.text !== stored.original };
+  },
+  write_config: ({ gameId, key, file, text }) => {
+    requireStopped();
+    const id = `${key}/${file}`;
+    const stored = state.configs.get(id) ?? { text: SAMPLE_CONFIG, original: SAMPLE_CONFIG };
+    state.configs.set(id, { ...stored, text });
+    log(gameId, {
+      kind: "configSaved",
+      file,
+      title: modsOf(gameId).find((mod) => mod.key === key)?.title ?? "",
+    });
+    return { text, canRestore: true };
+  },
+  restore_config: ({ key, file }) => {
+    const id = `${key}/${file}`;
+    const stored = state.configs.get(id) ?? { text: SAMPLE_CONFIG, original: SAMPLE_CONFIG };
+    state.configs.set(id, { ...stored, text: stored.original });
+    return { text: stored.original, canRestore: false };
+  },
+  inspect_install: async ({ gameId, source }) => {
+    await wait(400);
+    const name = source.split(/[\\/]/).pop() ?? source;
+    if (name.includes("empty")) fail("noMod", "no mod");
+    if (name.includes("broken")) fail("archive", "bad archive");
+    const second = name.includes("pack");
+    return {
+      token: `plan-${state.nextId++}`,
+      sourceName: name,
+      mods: [
+        {
+          dlcName: "X2WOTCCommunityHighlander",
+          title: "X2 WOTC Community Highlander",
+          size: 13_400_000,
+          requiresXpack: true,
+          workshopId: 1134256495,
+          archiveFolder: "1134256495_x2wotccommunityhighlander",
+          installed: modsOf(gameId).some((mod) => mod.dlcName === "X2WOTCCommunityHighlander")
+            ? "Community Highlander"
+            : null,
+          otherGame: null,
+          needs: [],
+        },
+        ...(second
+          ? [
+              {
+                dlcName: "EvacAllWotC",
+                title: "Evac All",
+                size: 1_200_000,
+                requiresXpack: true,
+                workshopId: 1127539414,
+                archiveFolder: null,
+                installed: null,
+                otherGame: null,
+                needs: ["ModConfigMenuX"],
+              },
+            ]
+          : []),
+      ],
+    };
+  },
+  cancel_install: () => null,
+  install: async ({ gameId, request }) => {
+    requireStopped();
+    await wait(600);
+    const titles = request.mods.map((choice) =>
+      choice.dlcName === "EvacAllWotC" ? "Evac All" : "Community Highlander",
+    );
+    for (const choice of request.mods) {
+      if (modsOf(gameId).some((mod) => mod.dlcName === choice.dlcName)) continue;
+      const added = seedMod(
+        {
+          title: "Evac All",
+          dlcName: choice.dlcName,
+          source: "workshop",
+          on: request.turnOn,
+          size: 1.2e6,
+          daysAgo: 0,
+          category: "Gameplay",
+        },
+        3,
+      );
+      state.mods.set(gameId, [...modsOf(gameId), added]);
+    }
+    state.waiting = state.waiting.filter((item) => item.workshopId !== 1127539414);
+    return {
+      library: library(gameId),
+      activityId: log(gameId, { kind: "installed", mods: titles }),
+    };
+  },
+  kept_archive: ({ dlcName }) =>
+    `C:\\Users\\Commander\\AppData\\Roaming\\Gatecrasher\\archives\\${dlcName}.zip`,
+  workshop_lookup: async ({ input }) => {
+    const entries = input
+      .split("\n")
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    const bad = entries.find(
+      (entry) => !/^\d+$/.test(entry) && !/steamcommunity\.com\/.*filedetails.*id=\d+/.test(entry),
+    );
+    if (bad !== undefined || entries.length === 0) fail("badLink", "bad link", bad ?? "");
+    await wait(700);
+    return entries.map(
+      (entry) =>
+        handlers.workshop_item({ workshopId: Number(/(\d+)\D*$/.exec(entry)?.[1]) }) as Lookup,
+    );
+  },
+  workshop_item: ({ workshopId }) => {
+    if (workshopId === 404) return { workshopId, item: null, problem: "notFound" };
+    if (workshopId === 500) return { workshopId, item: null, problem: "notResponding" };
+    if (workshopId === 429) return { workshopId, item: null, problem: "dailyLimit" };
+    const preparing = workshopId === 202;
+    return {
+      workshopId,
+      problem: null,
+      item: {
+        workshopId,
+        name:
+          workshopId === 1134256495
+            ? "X2WOTCCommunityHighlander v1.32.0"
+            : `Workshop mod ${workshopId}`,
+        size: "22 MB",
+        image: null,
+        url: preparing ? null : "https://ouo.io/m0rGdMu",
+        queuePosition: preparing ? 3 : null,
+      },
+    };
+  },
+  waiting_list: () => [...state.waiting],
+  add_waiting: ({ item, opened }) => {
+    const now = Math.floor(Date.now() / 1000);
+    const known = state.waiting.find((each) => each.workshopId === item.workshopId);
+    if (known) known.openedAt = opened ? now : known.openedAt;
+    else
+      state.waiting.unshift({
+        workshopId: item.workshopId,
+        name: item.name,
+        size: item.size,
+        url: item.url,
+        addedAt: now,
+        openedAt: opened ? now : null,
+      });
+    return [...state.waiting];
+  },
+  forget_waiting: ({ workshopId }) =>
+    (state.waiting = state.waiting.filter((item) => item.workshopId !== workshopId)),
+  core_mods: async ({ gameId }) => {
+    await wait(600);
+    const found = gameOf(gameId);
+    return CORE.filter((core) => core.edition === found.edition).map((core) => {
+      const copy = modsOf(gameId).find((mod) => mod.dlcName === core.dlcName);
+      return {
+        ...core,
+        installed: Boolean(copy),
+        installedVersion: copy?.version ?? null,
+        updateAvailable: Boolean(copy?.version),
+      };
+    });
+  },
+  download_core_mod: ({ dlcName }) => {
+    const id = state.nextId++;
+    const core = CORE.find((each) => each.dlcName === dlcName);
+    const total = core?.latest?.size ?? 1;
+    void (async () => {
+      for (let step = 0; step <= 10; step++) {
+        emit({
+          type: "download",
+          id,
+          name: core?.name ?? dlcName,
+          received: (total * step) / 10,
+          total,
+          state: { status: "running" },
+        });
+        await wait(250);
+      }
+      emit({
+        type: "download",
+        id,
+        name: core?.name ?? dlcName,
+        received: total,
+        total,
+        state: {
+          status: "done",
+          path: `C:\\downloads\\${core?.latest?.assetName}`,
+          version: core?.latest?.version ?? "",
+        },
+      });
+    })();
+    return id;
+  },
+  cancel_download: () => null,
+  profiles: ({ gameId }) => {
+    library(gameId);
+    return structuredClone(state.profiles.filter((profile) => profile.gameId === gameId));
+  },
+  create_profile: ({ gameId, name, copyCurrent }) => {
+    if (
+      state.profiles.some(
+        (profile) =>
+          profile.gameId === gameId && profile.name.toLowerCase() === name.trim().toLowerCase(),
+      )
+    ) {
+      fail("invalid", "taken", `A profile named ${name.trim()} already exists`);
+    }
+    const created: Profile = {
+      id: state.nextId++,
+      gameId,
+      name: name.trim(),
+      mods: copyCurrent
+        ? modsOf(gameId)
+            .filter((mod) => mod.enabled)
+            .map((mod) => mod.dlcName)
+        : [],
+      active: false,
+      createdAt: Math.floor(Date.now() / 1000),
+      usedAt: null,
+    };
+    state.profiles.push(created);
+    return created;
+  },
+  rename_profile: ({ profileId, name }) => {
+    const profile = state.profiles.find((each) => each.id === profileId);
+    if (profile) profile.name = name.trim();
+    return null;
+  },
+  duplicate_profile: ({ profileId }) => {
+    const profile =
+      state.profiles.find((each) => each.id === profileId) ??
+      fail("notFound", "gone", "That profile");
+    const copy = {
+      ...profile,
+      id: state.nextId++,
+      name: `${profile.name} copy`,
+      active: false,
+      usedAt: null,
+    };
+    state.profiles.push(copy);
+    return copy;
+  },
+  delete_profile: ({ profileId }) => {
+    const profile =
+      state.profiles.find((each) => each.id === profileId) ??
+      fail("notFound", "gone", "That profile");
+    state.profiles = state.profiles.filter((each) => each.id !== profileId);
+    return log(profile.gameId, { kind: "profileDeleted", name: profile.name }, () =>
+      state.profiles.push(profile),
+    );
+  },
+  switch_profile: ({ profileId }) => {
+    requireStopped();
+    const target =
+      state.profiles.find((each) => each.id === profileId) ??
+      fail("notFound", "gone", "That profile");
+    const previous = state.profiles.find((each) => each.gameId === target.gameId && each.active);
+    const restoreEnabled = snapshotEnabled(target.gameId);
+    library(target.gameId);
+    modsOf(target.gameId).forEach((mod) => (mod.enabled = target.mods.includes(mod.dlcName)));
+    state.profiles.forEach(
+      (each) => each.gameId === target.gameId && (each.active = each.id === target.id),
+    );
+    target.usedAt = Math.floor(Date.now() / 1000);
+    const activityId = log(
+      target.gameId,
+      { kind: "profileSwitched", from: previous?.name ?? "", to: target.name },
+      () => {
+        restoreEnabled();
+        state.profiles.forEach(
+          (each) => each.gameId === target.gameId && (each.active = each.id === previous?.id),
+        );
+      },
+    );
+    return { library: library(target.gameId), activityId };
+  },
+  export_profile: () => null,
+  read_profile_file: ({ file }) =>
+    file.includes("broken")
+      ? fail("invalid", "bad file", "This isn’t a Gatecrasher profile file")
+      : {
+          gatecrasher: 1,
+          name: "Squad Alpha",
+          edition: "wotc",
+          mods: [
+            {
+              dlcName: "X2WOTCCommunityHighlander",
+              title: "Community Highlander",
+              workshopId: 1134256495,
+              installed: true,
+            },
+            {
+              dlcName: "CovertInfiltration",
+              title: "Covert Infiltration",
+              workshopId: 2207278045,
+              installed: true,
+            },
+            {
+              dlcName: "WOTCIridarWeaponSkins",
+              title: "Iridar's Weapon Skins",
+              workshopId: 2363075446,
+              installed: false,
+            },
+            {
+              dlcName: "PrivateBuild",
+              title: "A friend's private build",
+              workshopId: null,
+              installed: false,
+            },
+          ],
+        },
+  import_profile: ({ gameId }) => {
+    const created: Profile = {
+      id: state.nextId++,
+      gameId,
+      name: "Squad Alpha",
+      mods: ["X2WOTCCommunityHighlander", "CovertInfiltration"],
+      active: false,
+      createdAt: Math.floor(Date.now() / 1000),
+      usedAt: null,
+    };
+    state.profiles.push(created);
+    return created;
+  },
+  play_state: () => ({ running: state.running, crash: library(1).crash }),
+  launch: ({ gameId }) => {
+    emit({ type: "game", gameId, state: "starting" });
+    void (async () => {
+      await wait(2500);
+      state.running = true;
+      emit({ type: "game", gameId, state: "running" });
+      await wait(8000);
+      state.running = false;
+      emit({ type: "game", gameId, state: "stopped" });
+    })();
+    return null;
+  },
+  dismiss_crash: () => {
+    state.crashed = false;
+    return null;
+  },
+  storage_summary: () => ({
+    archives: 31,
+    archiveBytes: 1.4e9,
+    recycled: state.recycled.map(({ mod, ...item }) => item),
+    recycledBytes: state.recycled.reduce((sum, item) => sum + item.size, 0),
+  }),
+  clean_archives: () => ({
+    ...(handlers.storage_summary() as Commands["storage_summary"]["reply"]),
+    archives: 0,
+    archiveBytes: 0,
+  }),
+  restore_recycled: ({ id }) => {
+    const item = state.recycled.find((each) => each.id === id);
+    if (item) {
+      state.recycled = state.recycled.filter((each) => each !== item);
+      if (item.gameId !== null) state.mods.set(item.gameId, [...modsOf(item.gameId), item.mod]);
+    }
+    return handlers.storage_summary();
+  },
+  empty_recycle: () => {
+    state.recycled = [];
+    return handlers.storage_summary();
+  },
+  backups: () => [...state.backups],
+  restore_backup: () => null,
+  diagnostics: () =>
+    `Gatecrasher ${__APP_VERSION__}\nSystem: windows x86_64\n\nEpic Wotc\n  Game folder: C:\\Games\\XCOM2\\XCom2-WarOfTheChosen\n  Mods: 42 installed, 38 on`,
+  open_log_folder: () => null,
+  open_path: () => null,
+  reveal_path: () => null,
+  open_url: ({ url }) => {
+    console.info("open in browser:", url);
+    return null;
+  },
+  workshop_links: ({ workshopId, search }) => [
+    ...(workshopId === null
+      ? []
+      : [`https://steamcommunity.com/sharedfiles/filedetails/?id=${workshopId}`]),
+    ...(search === null
+      ? []
+      : [
+          `https://steamcommunity.com/workshop/browse/?appid=268500&searchtext=${encodeURIComponent(search)}`,
+        ]),
+  ],
+  check_update: async () => {
+    await wait(300);
+    return scenario === "update"
+      ? {
+          version: "1.0.3",
+          notes:
+            "- Faster first scan of large mod folders\n- The Install dialog now shows the folder a mod will use\n- Fixed a crash when a .XComMod file had no title",
+        }
+      : null;
+  },
+  install_update: () => null,
+};
+
+if (state.activity.length === 0 && !firstRun && !emptyGames) {
+  log(1, { kind: "profileSwitched", from: "Covert ops run", to: "Default" });
+  log(
+    1,
+    { kind: "turnedOff", mods: Array.from({ length: 12 }, (_, index) => `Mod ${index}`) },
+    () => undefined,
+  );
+  log(1, { kind: "installed", mods: ["Yet Another F1"] });
+}
+
+export const mockBackend: Backend = {
+  call: async (command, args) => {
+    await wait(30);
+    return (handlers[command] as (args: unknown) => never)(args);
+  },
+  listen: async (handler) => {
+    listeners.add(handler);
+    return () => listeners.delete(handler);
+  },
+  onFileDrop: async (handler) => {
+    const over = (event: DragEvent) => {
+      event.preventDefault();
+      handler({ phase: "over", paths: [] });
+    };
+    const leave = (event: DragEvent) =>
+      event.relatedTarget === null && handler({ phase: "leave", paths: [] });
+    const drop = (event: DragEvent) => {
+      event.preventDefault();
+      handler({
+        phase: "drop",
+        paths: Array.from(event.dataTransfer?.files ?? []).map((file) => file.name),
+      });
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+    };
+  },
+  pickFile: async ({ extensions }) =>
+    extensions?.includes("gcprofile")
+      ? "C:\\Users\\Commander\\Desktop\\Squad Alpha.gcprofile"
+      : "C:\\Users\\Commander\\Desktop\\1134256495_highlander.zip",
+  pickFolder: async () => "D:\\Games\\XCOM2",
+  pickSaveFile: async ({ name }) => `C:\\Users\\Commander\\Desktop\\${name}`,
+  imageUrl: (path) => path,
+};
