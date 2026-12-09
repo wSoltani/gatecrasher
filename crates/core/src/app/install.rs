@@ -21,6 +21,21 @@ pub(super) struct Plan {
     candidates: Vec<Candidate>,
 }
 
+/// The mods of one install that go into the same game.
+struct Batch<'plan> {
+    candidates: Vec<&'plan Candidate>,
+    /// Recycle entries of the copies this install replaced.
+    replaced: Vec<i64>,
+    /// The mods that were on before the install touched anything.
+    enabled: Vec<String>,
+}
+
+impl Batch<'_> {
+    fn new(enabled: Vec<String>) -> Self {
+        Self { candidates: Vec::new(), replaced: Vec::new(), enabled }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedMod {
@@ -168,7 +183,7 @@ impl App {
     }
 
     fn run_install(&self, game_id: i64, request: &InstallRequest, plan: &Plan) -> Result<Outcome> {
-        let mut by_game: HashMap<i64, Vec<&Candidate>> = HashMap::new();
+        let mut batches: HashMap<i64, Batch> = HashMap::new();
         for choice in &request.mods {
             let candidate = plan
                 .candidates
@@ -182,23 +197,26 @@ impl App {
             }
             let replaceable: Vec<_> =
                 copies.into_iter().filter(|(_, _, kind)| *kind != RootKind::Workshop).collect();
-            self.recycle(&target, &replaceable)?;
-            by_game.entry(target.id).or_default().push(candidate);
+            let (replaced, enabled) = self.recycle(&target, &replaceable)?;
+            let batch = batches.entry(target.id).or_insert_with(|| Batch::new(enabled));
+            batch.replaced.extend(replaced);
+            batch.candidates.push(candidate);
         }
 
         let archive = (request.keep_archive && plan.staging.is_some())
             .then(|| self.keep_archive(&plan.source))
             .transpose()?;
         let mut activity = None;
-        for (target_id, candidates) in by_game {
+        for (target_id, batch) in batches {
             let target = self.storage.game(target_id)?;
-            let previous = modlist::read_enabled(&target)?;
-            for candidate in &candidates {
+            let mut folders = Vec::new();
+            for candidate in &batch.candidates {
                 let folder = free_path(&target.install_root().join(&candidate.info.dlc_name));
                 match &plan.staging {
                     Some(_) => move_folder(&candidate.folder, &folder)?,
                     None => copy_folder(&candidate.folder, &folder)?,
                 }
+                folders.push(folder);
                 let workshop_id = candidate.workshop_id();
                 let source = match request.source {
                     Source::Manual if workshop_id.is_some() => Source::Workshop,
@@ -220,16 +238,24 @@ impl App {
                     self.storage.forget_waiting(id)?;
                 }
             }
-            let backup = if request.turn_on {
-                let mut names = previous.clone();
-                names.extend(candidates.iter().map(|candidate| candidate.info.dlc_name.clone()));
-                self.write_enabled(&target, &names)?
-            } else {
+
+            let mut names = batch.enabled.clone();
+            if request.turn_on {
+                for candidate in &batch.candidates {
+                    let name = &candidate.info.dlc_name;
+                    if !names.iter().any(|known| known.eq_ignore_ascii_case(name)) {
+                        names.push(name.clone());
+                    }
+                }
+            }
+            let backup = if names == modlist::read_enabled(&target)? {
                 None
+            } else {
+                self.write_enabled(&target, &names)?
             };
-            let mods = candidates.iter().map(|candidate| candidate.info.title.clone()).collect();
-            let undo = request.turn_on.then_some(Undo::Enabled { mods: previous });
-            let id = self.log(&target, Change::Installed { mods }, undo, backup)?;
+            let mods = batch.candidates.iter().map(|candidate| candidate.info.title.clone()).collect();
+            let undo = Undo::Install { folders, replaced: batch.replaced, mods: batch.enabled };
+            let id = self.log(&target, Change::Installed { mods }, Some(undo), backup)?;
             if target_id == game_id || activity.is_none() {
                 activity = Some(id);
             }
@@ -237,7 +263,9 @@ impl App {
 
         let mut settings = self.storage.settings()?;
         settings.turn_on_after_install = request.turn_on;
-        settings.keep_archives = request.keep_archive;
+        if plan.staging.is_some() {
+            settings.keep_archives = request.keep_archive;
+        }
         self.storage.save_settings(&settings)?;
         Ok(Outcome { library: self.library(game_id, false)?, activity_id: activity })
     }
@@ -372,6 +400,24 @@ mod tests {
         assert_eq!(outcome.library.mods[0].title, "New Squad");
         assert!(!old.join("old.txt").exists() && !outcome.library.mods[0].enabled);
         assert_eq!(bench.app.storage.recycled().unwrap()[0].title, "Old Squad");
+    }
+
+    #[test]
+    fn undoing_an_install_brings_back_the_copy_it_replaced() {
+        let bench = Bench::new(Edition::Wotc);
+        let old = bench.fake.add_mod("Squad", "Title=Old Squad");
+        bench.app.set_enabled(bench.game.id, &[bench.key("Squad")], true).unwrap();
+        let zip = zip_of(bench.fake.folder.path(), &[("Squad/Squad.XComMod", "[mod]\nTitle=New Squad\n")]);
+
+        let plan = bench.app.inspect_install(bench.game.id, &zip).unwrap();
+        let outcome = bench.app.install(bench.game.id, &request(&plan, false)).unwrap();
+        assert_eq!(outcome.library.mods[0].title, "New Squad");
+        assert!(outcome.library.mods[0].enabled, "a mod that was on stays on when it is replaced");
+
+        let library = bench.app.undo(outcome.activity_id.unwrap()).unwrap().unwrap();
+        assert_eq!(library.mods.len(), 1);
+        assert_eq!(library.mods[0].title, "Old Squad");
+        assert!(library.mods[0].enabled && old.is_dir());
     }
 
     #[test]

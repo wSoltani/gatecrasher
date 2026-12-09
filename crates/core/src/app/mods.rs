@@ -285,6 +285,18 @@ impl App {
                 self.storage.activate_profile(game.id, profile.id)?;
                 self.write_enabled(&game, &profile.mods)?;
             }
+            Undo::Install { folders, replaced, mods } => {
+                let installed: Vec<String> = folders
+                    .iter()
+                    .filter(|folder| folder.is_dir())
+                    .map(|folder| folder.to_string_lossy().into_owned())
+                    .collect();
+                self.recycle(&game, &Self::infos(&game, &installed)?)?;
+                for id in replaced {
+                    self.put_back(id)?;
+                }
+                self.write_enabled(&game, &mods)?;
+            }
             Undo::Removal { recycled, mods } => {
                 for id in recycled {
                     self.put_back(id)?;

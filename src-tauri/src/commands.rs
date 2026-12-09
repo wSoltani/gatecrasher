@@ -1,6 +1,7 @@
 //! Thin wrappers: each command runs one core operation off the main thread and reports
 //! failures as an `ErrorReport` the interface can word.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -103,6 +104,11 @@ async fn remove_game(core: Core<'_>, game_id: i64) -> Reply<Vec<Game>> {
         core.games()
     })
     .await
+}
+
+#[tauri::command]
+async fn mod_counts(core: Core<'_>) -> Reply<HashMap<i64, usize>> {
+    run(&core, |core| core.mod_counts()).await
 }
 
 #[tauri::command]
@@ -468,6 +474,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         inspect_game_folder,
         add_install,
         remove_game,
+        mod_counts,
         game_folders,
         set_config_dir,
         add_mod_root,

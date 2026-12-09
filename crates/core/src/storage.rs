@@ -216,6 +216,12 @@ pub enum Undo {
     Profile {
         profile_id: i64,
     },
+    /// Take the installed folders out again, bring back what they replaced and write this enabled list.
+    Install {
+        folders: Vec<PathBuf>,
+        replaced: Vec<i64>,
+        mods: Vec<String>,
+    },
     /// Bring removed mods back and write this enabled list.
     Removal {
         recycled: Vec<i64>,

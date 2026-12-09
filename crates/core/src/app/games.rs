@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -9,7 +10,7 @@ use crate::error::{Error, ErrorReport, Result};
 use crate::game::{
     Edition, Game, LaunchMethod, LaunchOptions, ModRoot, RootKind, WriteMethod, default_mods_dir,
 };
-use crate::modlist;
+use crate::{library, modlist};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,6 +55,16 @@ fn config_dir_for(edition: Edition) -> PathBuf {
 impl App {
     pub fn games(&self) -> Result<Vec<Game>> {
         self.storage.games()
+    }
+
+    /// How many mods each game has, for the game switcher.
+    pub fn mod_counts(&self) -> Result<HashMap<i64, usize>> {
+        Ok(self
+            .storage
+            .games()?
+            .iter()
+            .map(|game| (game.id, library::mod_folders(&game.mod_roots).len()))
+            .collect())
     }
 
     pub fn detect(&self) -> Vec<FoundInstall> {
