@@ -1,0 +1,272 @@
+@import "tailwindcss";
+
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource/barlow-semi-condensed/500.css";
+@import "@fontsource/barlow-semi-condensed/600.css";
+@import "@fontsource/barlow-semi-condensed/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+:root {
+  color-scheme: dark;
+  --canvas: #0b0c0e;
+  --sidebar: #0e0f12;
+  --surface: #14161a;
+  --field: #111316;
+  --raised: #1b1e22;
+  --hover: #16181c;
+  --selected: #1b1e22;
+  --skeleton: #1a1c20;
+  --tag: #1f2226;
+  --line: #1f2226;
+  --line-2: #26292e;
+  --line-3: #33373d;
+  --fg: #e8eaed;
+  --fg-2: #c4c7cc;
+  --fg-muted: #9aa0a6;
+  --fg-faint: #7d838b;
+  --accent: #4fd1d9;
+  --on-accent: #06181a;
+  --accent-soft: #12292b;
+  --accent-fg: #bdf0f3;
+  --accent-line: #2aa3ab;
+  --link: #4fd1d9;
+  --warn: #f0a33a;
+  --warn-fg: #f0a33a;
+  --on-warn: #1a1205;
+  --warn-soft: #221a0c;
+  --danger: #f07171;
+  --on-danger: #1a0707;
+  --danger-soft: #241314;
+  --danger-line: #5a2a2c;
+  --switch-off: #33373d;
+  --knob-off: #9aa0a6;
+  --scrim: rgb(4 5 6 / 0.66);
+  --overlay-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f5f6f7;
+  --sidebar: #eceef0;
+  --surface: #ffffff;
+  --field: #ffffff;
+  --raised: #e4e7ea;
+  --hover: #eceef0;
+  --selected: #e8ebee;
+  --skeleton: #e4e7ea;
+  --tag: #dadee3;
+  --line: #dfe2e6;
+  --line-2: #d3d7dc;
+  --line-3: #c3c8ce;
+  --fg: #15171a;
+  --fg-2: #33373d;
+  --fg-muted: #545b63;
+  --fg-faint: #5f666e;
+  --accent-soft: #d9f5f7;
+  --accent-fg: #0a4d52;
+  --link: #0b7480;
+  --warn-fg: #8f5200;
+  --warn-soft: #fbefd9;
+  --danger: #c62828;
+  --on-danger: #ffffff;
+  --danger-soft: #fbe6e6;
+  --danger-line: #f0b4b4;
+  --switch-off: #c3c8ce;
+  --knob-off: #ffffff;
+  --scrim: rgb(20 22 26 / 0.4);
+  --overlay-shadow: 0 12px 32px rgb(20 22 26 / 0.18);
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-canvas: var(--canvas);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-field: var(--field);
+  --color-raised: var(--raised);
+  --color-hover: var(--hover);
+  --color-selected: var(--selected);
+  --color-skeleton: var(--skeleton);
+  --color-tag: var(--tag);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-line-3: var(--line-3);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-faint: var(--fg-faint);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-line: var(--accent-line);
+  --color-link: var(--link);
+  --color-warn: var(--warn);
+  --color-warn-fg: var(--warn-fg);
+  --color-on-warn: var(--on-warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-on-danger: var(--on-danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-line: var(--danger-line);
+  --color-switch-off: var(--switch-off);
+  --color-knob-off: var(--knob-off);
+  --color-scrim: var(--scrim);
+  /* Mod art sits on dark imagery in both themes, so text over it keeps the dark-theme values. */
+  --color-on-art: #e8eaed;
+  --color-on-art-2: #c4c7cc;
+
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Barlow Semi Condensed", "Inter Variable", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --text-*: initial;
+  --text-11: 11px;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-15: 15px;
+  --text-16: 16px;
+  --text-17: 17px;
+  --text-18: 18px;
+  --text-20: 20px;
+  --text-22: 22px;
+  --text-24: 24px;
+  --text-26: 26px;
+  --text-30: 30px;
+  --text-32: 32px;
+  --text-36: 36px;
+
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-full: 999px;
+
+  --shadow-*: initial;
+  --shadow-overlay: var(--overlay-shadow);
+
+  --animate-overlay-in: overlay-in 140ms ease-out;
+  --animate-overlay-out: overlay-out 120ms ease-in forwards;
+  --animate-fade-in: fade-in 140ms ease-out;
+  --animate-fade-out: fade-out 120ms ease-in forwards;
+  --animate-spin: spin 0.9s linear infinite;
+}
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes overlay-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes overlay-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes overlay-out {
+    to {
+      opacity: 0;
+    }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--canvas);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+    cursor: default;
+    user-select: none;
+  }
+
+  input,
+  textarea,
+  [data-selectable] {
+    user-select: text;
+  }
+
+  button {
+    cursor: default;
+  }
+
+  a {
+    color: var(--link);
+    text-decoration: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  [data-theme="light"] :focus-visible {
+    outline-color: var(--link);
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--accent-fg);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-3) transparent;
+  }
+}
+
+/* Centres a label on its capital letters, so text and icons share one middle line. */
+@utility cap {
+  text-box: trim-both cap alphabetic;
+}
+
+@utility sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
