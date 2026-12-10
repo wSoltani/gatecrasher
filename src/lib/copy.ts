@@ -130,7 +130,7 @@ export const CHECK_TITLES: Record<Check, string> = {
 
 /** What a check says when it finds nothing. */
 export const CHECK_PASSED: Record<Check, string> = {
-  highlander: "Community Highlander is installed and on",
+  highlander: "No mod is missing the Community Highlander",
   missingRequired: "Required mods are on",
   incompatible: "No incompatible mods on",
   wrongGame: "Every mod on is for this game",
