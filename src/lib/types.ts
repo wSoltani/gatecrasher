@@ -126,6 +126,10 @@ export interface Mod {
   needs: Needed[] | null;
   /** How many texture positions in the mod's packages differ from where this game keeps them. */
   misplacedTextures: number;
+  /** The mod's cooked packages that were read in full when its textures were checked. */
+  readPackages: number;
+  /** The mod's cooked packages that could not be read in full, as paths in its folder. */
+  unreadPackages: string[];
   overrides: ClassOverride[];
   error: string | null;
 }
@@ -135,6 +139,7 @@ export type Check =
   | "highlander"
   | "alienHunters"
   | "steamTextures"
+  | "unreadPackages"
   | "missingRequired"
   | "incompatible"
   | "wrongGame"

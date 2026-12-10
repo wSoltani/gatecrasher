@@ -32,6 +32,8 @@ export function findingText(finding: Finding): string {
       return `The Community Highlander needs its Alien Hunters part, which ${finding.targetInstalled ? "is off" : "isn’t installed"}`;
     case "steamTextures":
       return `${names[0]} is built for the Steam version’s texture files`;
+    case "unreadPackages":
+      return `Gatecrasher couldn’t read some of ${names[0]}’s package files`;
     case "highlander": {
       const who = count === 1 ? `${names[0]} needs` : `${plural(count, "mod")} need`;
       return `${who} the ${target}, which ${finding.targetInstalled ? "is off" : "isn’t installed"}`;
@@ -66,6 +68,8 @@ export function rowProblem(finding: Finding, mod: Mod): string {
       return "Needs its Alien Hunters part";
     case "steamTextures":
       return "Built for Steam’s texture files";
+    case "unreadPackages":
+      return "Has package files Gatecrasher couldn’t read";
     case "highlander":
       return `Needs ${target}`;
     case "missingRequired":
@@ -94,6 +98,10 @@ export function findingDetail(finding: Finding, mods: Mod[]): string | null {
       return "Your game has the Alien Hunters DLC. Without this part the Highlander reports errors at the main menu.";
     case "steamTextures":
       return STEAM_TEXTURES;
+    case "unreadPackages": {
+      const mod = mods.find((each) => each.key === finding.mods[0]?.key);
+      return mod ? unreadDetail(mod) : null;
+    }
     case "classClash":
       return "Only one of them can take effect. Turn one off.";
     case "runOrderCycle": {
@@ -142,6 +150,18 @@ export function fixDone(fix: Fix, finding: Pick<Finding, "target">): string {
 
 const EPIC_PATCHED = "Patched the Community Highlander for Epic";
 
+const NAMED_FILES = 3;
+
+/** Which of a mod's package files could not be read, and what that leaves open. */
+function unreadDetail(mod: Mod): string {
+  const unread = mod.unreadPackages.map(fileName);
+  const count = unread.length;
+  const named = unread.slice(0, NAMED_FILES);
+  if (count > NAMED_FILES) named.push(`${count - NAMED_FILES} more`);
+  const they = count === 1 ? "it is" : "they are";
+  return `${count} of its ${mod.readPackages + count} cooked package files: ${list(named)}. Gatecrasher can’t tell whether ${they} built for the Steam version’s texture files. If ${they}, the game stops when it loads ${count === 1 ? "that file" : "one"}.`;
+}
+
 /** Why a mod built for Steam's texture files needs a patch, and what the patch does. */
 export const STEAM_TEXTURES =
   "The Epic version keeps the same textures at other places, so the game stops when this mod loads one. Gatecrasher corrects the mod from your game’s own files. The patched files take more disk space.";
@@ -151,6 +171,7 @@ export const CHECK_TITLES: Record<Check, string> = {
   highlander: "Community Highlander",
   alienHunters: "Highlander for Alien Hunters",
   steamTextures: "Steam texture files",
+  unreadPackages: "Unread package files",
   missingRequired: "Missing required mod",
   incompatible: "Incompatible mods",
   wrongGame: "Wrong game",
@@ -161,11 +182,21 @@ export const CHECK_TITLES: Record<Check, string> = {
 };
 
 /** What a check says when it finds nothing. */
-export const CHECK_PASSED: Record<Check, string> = {
+export function checkPassed(check: Check, mods: Mod[]): string {
+  if (check !== "unreadPackages") return CHECK_PASSED[check];
+  const read = mods.reduce((sum, mod) => sum + (mod.enabled ? mod.readPackages : 0), 0);
+  if (read === 0) return CHECK_PASSED[check];
+  return read === 1
+    ? "The one cooked package file of your mods was read"
+    : `All ${read} cooked package files of your mods were read`;
+}
+
+const CHECK_PASSED: Record<Check, string> = {
   epicPatch: "The Community Highlander isn’t missing its Epic patch",
   highlander: "No mod is missing the Community Highlander",
   alienHunters: "The Community Highlander isn’t missing its Alien Hunters part",
   steamTextures: "No mod is built for the Steam version’s texture files",
+  unreadPackages: "No mod has package files Gatecrasher couldn’t read",
   missingRequired: "Required mods are on",
   incompatible: "No incompatible mods on",
   wrongGame: "Every mod on is for this game",

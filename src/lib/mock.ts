@@ -278,6 +278,8 @@ function seedMod(seed: Seed, index: number): Mod {
       : [],
     needs: seed.needs ?? (seed.workshopId ? [] : null),
     misplacedTextures: 0,
+    readPackages: 0,
+    unreadPackages: [],
     overrides: (seed.replaces ?? []).map((baseClass) => ({
       baseClass,
       modClass: `${seed.dlcName}_${baseClass}`,
@@ -561,6 +563,16 @@ function findingsOf(gameId: number): Finding[] {
         check: "steamTextures",
         mods: [ref(mod)],
         fixes: [{ kind: "patchTextures", key: mod.key, title: mod.title }],
+      });
+  if (store === "epic")
+    for (const mod of on.filter((each) => each.unreadPackages.length > 0))
+      found.push({
+        ...base,
+        id: `UnreadPackages:${mod.dlcName}`.toLowerCase(),
+        check: "unreadPackages",
+        blocking: false,
+        mods: [ref(mod)],
+        fixes: [],
       });
 
   const lists = (mod: Mod, workshopId: number) =>
@@ -1104,7 +1116,7 @@ const handlers: Handlers = {
         3,
       );
       // Long War ships packages cooked against the Steam version's texture files.
-      if (longWar && epic) added.misplacedTextures = 1091;
+      if (longWar && epic) Object.assign(added, { misplacedTextures: 1091, readPackages: 133 });
       state.mods.set(gameId, [...modsOf(gameId), added]);
     }
     state.waiting = state.waiting.filter((item) => item.workshopId !== 1127539414);

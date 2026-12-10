@@ -7,7 +7,7 @@ use super::COOKER_DATA;
 use crate::upk::testing::{Draft, Object, chunked, string_bytes};
 
 const COOKED: u32 = 0x8;
-const NAMES: [&str; 17] = [
+const NAMES: [&str; 18] = [
     "None",
     "Core",
     "Class",
@@ -25,6 +25,7 @@ const NAMES: [&str; 17] = [
     "Textures_Mod_DLCTFC_XPACK_",
     "PersistentCookerData",
     "Engine",
+    "Default__Texture2D",
 ];
 const ELSEWHERE: i32 = 0x101;
 
@@ -58,9 +59,19 @@ fn texture(cache: &str, mips: &[[i32; 4]]) -> Vec<u8> {
 
 /// A package with the group `Pack` and the textures in it.
 fn package(flags: u32, textures: &[(&str, Vec<u8>)]) -> Vec<u8> {
-    let mut objects = vec![Object { class: -2, outer: 0, name: name("Pack"), number: 0, data: vec![] }];
+    let group =
+        Object { class: -2, outer: 0, name: name("Pack"), number: 0, flags: Object::PLAIN, data: vec![] };
+    let mut objects = vec![group];
     for (texture, data) in textures {
-        objects.push(Object { class: -1, outer: 1, name: name(texture), number: 0, data: data.clone() });
+        let flags = if texture.starts_with("Default__") { Object::CLASS_DEFAULT } else { Object::PLAIN };
+        objects.push(Object {
+            class: -1,
+            outer: 1,
+            name: name(texture),
+            number: 0,
+            flags,
+            data: data.clone(),
+        });
     }
     let import = |class: &str| [name("Core"), 0, name("Class"), 0, 0, name(class), 0];
     Draft { flags, names: NAMES.to_vec(), imports: vec![import("Texture2D"), import("Package")], objects }
@@ -93,7 +104,14 @@ fn cooker_data() -> Vec<u8> {
         ints(&mut data, &[ELSEWHERE, elements, offset, size, name("Textures_XPACK_"), 0]);
     }
     let import = [name("Core"), 0, name("Class"), 0, 0, name("PersistentCookerData"), 0];
-    let object = Object { class: -1, outer: 0, name: name("PersistentCookerData"), number: 0, data };
+    let object = Object {
+        class: -1,
+        outer: 0,
+        name: name("PersistentCookerData"),
+        number: 0,
+        flags: Object::PLAIN,
+        data,
+    };
     Draft { flags: COOKED, names: NAMES.to_vec(), imports: vec![import], objects: vec![object] }.build()
 }
 
@@ -130,4 +148,24 @@ pub fn corrected_package() -> Vec<u8> {
     let own = texture("Textures_Mod_DLCTFC_XPACK_", &[[ELSEWHERE, 4096, 800, 7000]]);
     let odd = texture("Textures_XPACK_", &[[ELSEWHERE, 4096, 50, 7000]]);
     package(COOKED, &[("Base", base(5000)), ("Own", own), ("Odd", odd)])
+}
+
+/// The class's default object, as the package that defines the class holds it: properties and
+/// no mips.
+fn class_default() -> Vec<u8> {
+    let mut out = Vec::new();
+    ints(&mut out, &[-1, name("None"), 0]);
+    out
+}
+
+/// A cooked package whose textures are all where the game keeps them, with the class's default
+/// object beside them.
+pub fn defining_package() -> Vec<u8> {
+    package(COOKED, &[("Base", base(5000)), ("Default__Texture2D", class_default())])
+}
+
+/// `mod_package` with a texture whose data ends before its mips.
+pub fn cut_texture_package() -> Vec<u8> {
+    let cut = texture("Textures_XPACK_", &[[ELSEWHERE, 4096, 50, 7000]])[..40].to_vec();
+    package(COOKED, &[("Base", base(7000)), ("Odd", cut)])
 }

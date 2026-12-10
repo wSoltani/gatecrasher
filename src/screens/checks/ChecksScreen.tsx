@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorBlock, Skeleton, Spinner } from "@/components/ui/surfaces";
 import { PageHead } from "@/components/ui/text";
 import { FixButtons } from "@/features/checks/FixButtons";
-import { CHECK_PASSED, CHECK_TITLES, errorText, findingDetail, findingText } from "@/lib/copy";
+import { CHECK_TITLES, checkPassed, errorText, findingDetail, findingText } from "@/lib/copy";
 import { editionName, plural } from "@/lib/format";
 import { call, reportOf } from "@/lib/ipc";
 import { KNOWN_WORKSHOP_IDS } from "@/lib/links";
@@ -32,6 +32,7 @@ const ORDER: Check[] = [
   "highlander",
   "alienHunters",
   "steamTextures",
+  "unreadPackages",
   "missingRequired",
   "incompatible",
   "runOrderCycle",
@@ -49,7 +50,7 @@ const ORDER: Check[] = [
 function checksFor({ edition, store }: Game): Check[] {
   const skipped: Check[] =
     edition === "wotc" ? ["wrongGame"] : ["missingFlag", "alienHunters", "epicPatch"];
-  if (store !== "epic") skipped.push("epicPatch", "steamTextures");
+  if (store !== "epic") skipped.push("epicPatch", "steamTextures", "unreadPackages");
   return ORDER.filter((check) => !skipped.includes(check));
 }
 
@@ -213,7 +214,7 @@ function Results({ library }: { library: Library }) {
             {passed.map((check) => (
               <li key={check} className="flex min-h-6 items-center gap-2 text-13 text-fg-2">
                 <CheckIcon size={14} className="shrink-0 text-accent" />
-                {CHECK_PASSED[check]}
+                {checkPassed(check, library.mods)}
               </li>
             ))}
           </ul>

@@ -554,8 +554,14 @@ mod tests {
 
     /// The class `Thing` imported from `Core`, and two objects of it, `Outer` and `Outer.Inner_1`.
     fn small() -> Vec<u8> {
-        let object =
-            |outer, name, number, data: &[u8]| Object { class: -1, outer, name, number, data: data.to_vec() };
+        let object = |outer, name, number, data: &[u8]| Object {
+            class: -1,
+            outer,
+            name,
+            number,
+            flags: Object::PLAIN,
+            data: data.to_vec(),
+        };
         Draft {
             flags: 1,
             names: vec!["None", "Core", "Class", "Thing", "Outer", "Inner"],

@@ -2,6 +2,7 @@
 //! them on request. Only a copy of the game that arranges its texture files anew is looked at.
 
 use std::collections::HashSet;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -13,7 +14,7 @@ use crate::error::{Error, Result};
 use crate::game::Game;
 use crate::library;
 use crate::storage::Change;
-use crate::texture_cache::{self, Checked, Table};
+use crate::texture_cache::{self, Checked, Looked, Table};
 
 /// The game's texture list as it was read, with the state of the file it came from.
 type ReadTable = (PathBuf, (u64, u128), Arc<Table>);
@@ -93,7 +94,7 @@ impl App {
 
     /// Reads one package file while nothing else changes game files, so a file is never open
     /// when an install, a removal or a patch wants to move it.
-    fn read_between_writes(&self, path: &Path) -> Option<Vec<u8>> {
+    fn read_between_writes(&self, path: &Path) -> io::Result<Option<Vec<u8>>> {
         let _reading = locked(&self.writes);
         texture_cache::read_cooked(path)
     }
@@ -114,9 +115,12 @@ impl App {
                 None => table.insert(self.texture_table(game)?),
             };
             let read = |path: &Path| self.read_between_writes(path);
-            let misplaced = texture_cache::check(folder, table, &Progress::silent(), &read)?;
-            changed |= misplaced != known.map_or(0, |known| known.misplaced);
-            let checked = Checked { stamp, misplaced };
+            let looked = texture_cache::check(folder, table, &Progress::silent(), &read)?;
+            let checked = Checked::new(stamp, looked);
+            changed |= known.is_none_or(|known| {
+                (known.misplaced, known.read, &known.unread)
+                    != (checked.misplaced, checked.read, &checked.unread)
+            });
             self.storage.update_mod_meta(game.id, dlc_name, |meta| meta.textures = Some(checked))?;
         }
         Ok(changed)
@@ -140,8 +144,8 @@ impl App {
                 return Ok(None);
             }
         };
-        let misplaced = texture_cache::check(folder, &table, progress, &texture_cache::read_cooked)?;
-        Ok(Some(Checked { stamp: texture_cache::stamp(folder, &game.cooked_dir()), misplaced }))
+        let looked = texture_cache::check(folder, &table, progress, &texture_cache::read_cooked)?;
+        Ok(Some(Checked::new(texture_cache::stamp(folder, &game.cooked_dir()), looked)))
     }
 
     /// Gives a mod's cooked packages the places this game keeps its textures at.
@@ -165,12 +169,14 @@ impl App {
         // some packages corrected.
         self.textures.forget(game.id);
         let corrected = texture_cache::correct(&folder, &table, &progress)?;
-        let checked = Checked { stamp: texture_cache::stamp(&folder, &game.cooked_dir()), misplaced: 0 };
+        let patched = corrected.misplaced > 0;
+        let stamp = texture_cache::stamp(&folder, &game.cooked_dir());
+        let checked = Checked::new(stamp, Looked { misplaced: 0, ..corrected });
         self.storage.update_mod_meta(game.id, &info.dlc_name, |meta| meta.textures = Some(checked))?;
         if let Ok(mut sizes) = self.sizes.lock() {
             sizes.remove(&folder);
         }
-        if corrected > 0 {
+        if patched {
             self.log(&game, Change::TexturesPatched { mods: vec![info.title] }, None, None)?;
         }
         // The patch has no undo; installing the mod again brings back its own files.
@@ -242,6 +248,42 @@ mod tests {
         bench.app.apply_fix(bench.game.id, found[0].fixes[0].clone()).unwrap();
         assert_eq!(bench.app.storage.activity(None, 10).unwrap().len(), log.len());
         assert!(misplaced(&looked_at(&bench)).is_empty());
+    }
+
+    #[test]
+    fn a_package_that_cannot_be_read_is_named_and_stays_named_after_a_patch() {
+        let bench = Bench::epic(Edition::Wotc);
+        write_game(&bench.game.cooked_dir());
+        let folder = cooked_mod(&bench, "Maps");
+        fs::write(folder.join("CookedPCConsole/Cut.upk"), &mod_package(false)[..300]).unwrap();
+        bench.app.set_enabled(bench.game.id, &[bench.key("Maps")], true).unwrap();
+        let unread = |library: &Library| {
+            let named: Vec<_> = library
+                .findings
+                .iter()
+                .filter(|finding| finding.check == Check::UnreadPackages)
+                .cloned()
+                .collect();
+            (library.mods[0].read_packages, library.mods[0].unread_packages.clone(), named)
+        };
+
+        let library = looked_at(&bench);
+        let (read, names, named) = unread(&library);
+        assert_eq!((read, names), (1, vec!["CookedPCConsole/Cut.upk".to_owned()]));
+        assert!(named.len() == 1 && !named[0].blocking && named[0].fixes.is_empty());
+        assert_eq!(named[0].mods[0].dlc_name, "Maps");
+
+        let patched = bench.app.apply_fix(bench.game.id, misplaced(&library)[0].fixes[0].clone()).unwrap();
+        assert!(misplaced(&patched.library).is_empty());
+        assert_eq!(unread(&patched.library), unread(&library));
+
+        fs::remove_file(folder.join("CookedPCConsole/Cut.upk")).unwrap();
+        bench.app.library(bench.game.id, true).unwrap();
+        let waited = Instant::now();
+        while !unread(&bench.library()).1.is_empty() && waited.elapsed() < Duration::from_secs(10) {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(unread(&bench.library()), (1, Vec::new(), Vec::new()));
     }
 
     #[test]

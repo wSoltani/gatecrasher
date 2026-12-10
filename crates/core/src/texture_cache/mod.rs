@@ -10,7 +10,7 @@ mod table;
 pub(crate) mod testing;
 
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -29,6 +29,8 @@ const WITNESS: &str = "Engine";
 /// Sits beside a compressed package. A corrected one is not compressed, and the game refuses
 /// such a package while this file is there.
 const SIZE_SUFFIX: &str = ".uncompressed_size";
+/// Changes whenever a look finds out more than before, so earlier results are looked at again.
+const LOOK: &str = "2";
 
 /// What a look at a mod's packages found, and the state of the files it was found in.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -37,6 +39,58 @@ pub struct Checked {
     pub stamp: String,
     /// Mips the mod expects somewhere else than the game keeps them.
     pub misplaced: u32,
+    /// Cooked packages that were read in full.
+    pub read: u32,
+    /// Cooked packages that could not be read in full, by their path in the mod's folder.
+    /// Nothing is known about their textures.
+    pub unread: Vec<String>,
+}
+
+impl Checked {
+    pub fn new(stamp: String, looked: Looked) -> Self {
+        Self { stamp, misplaced: looked.misplaced, read: looked.read, unread: looked.unread }
+    }
+}
+
+/// What going through a mod's packages found.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Looked {
+    /// Mips that are not where the game keeps them; after a correction, the mips corrected.
+    pub misplaced: u32,
+    pub read: u32,
+    pub unread: Vec<String>,
+}
+
+impl Looked {
+    /// Opens a package file when the cooker may have made it.
+    fn open(&mut self, folder: &Path, path: &Path, read: ReadCooked) -> Option<Package> {
+        let problem = match read(path) {
+            Ok(None) => return None,
+            Ok(Some(content)) => match Package::read(content) {
+                Ok(package) => return Some(package),
+                Err(problem) => problem.to_string(),
+            },
+            Err(problem) => problem.to_string(),
+        };
+        self.skip(folder, path, &problem);
+        None
+    }
+
+    /// Counts a package as read, unless some of its textures could not be.
+    fn count(&mut self, folder: &Path, path: &Path, compared: &Compared) {
+        match compared.unread {
+            0 => self.read += 1,
+            textures => {
+                self.skip(folder, path, &format!("{textures} textures are laid out in an unknown way"))
+            }
+        }
+    }
+
+    fn skip(&mut self, folder: &Path, path: &Path, problem: &str) {
+        log::warn!("could not read all of {}: {problem}", path.display());
+        let inside = path.strip_prefix(folder).unwrap_or(path);
+        self.unread.push(inside.to_string_lossy().replace('\\', "/"));
+    }
 }
 
 fn unfit(detail: impl ToString) -> Error {
@@ -97,6 +151,7 @@ pub fn stamp(folder: &Path, cooked: &Path) -> String {
             hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
         }
     };
+    add(LOOK.as_bytes());
     let (size, age) = game_state(cooked);
     add(&size.to_le_bytes());
     add(&age.to_le_bytes());
@@ -110,65 +165,58 @@ pub fn stamp(folder: &Path, cooked: &Path) -> String {
 
 /// A package file's content when the cooker may have made it. Anything else in a mod is left
 /// alone and never read in full.
-pub fn read_cooked(path: &Path) -> Option<Vec<u8>> {
-    let mut file = File::open(path).ok()?;
+pub fn read_cooked(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    let mut file = File::open(path)?;
     let mut start = [0; 512];
-    let read = file.read(&mut start).ok()?;
+    let read = file.read(&mut start)?;
     if !upk::may_be_cooked(&start[..read]) {
-        return None;
+        return Ok(None);
     }
     let mut content = start[..read].to_vec();
-    file.read_to_end(&mut content).ok()?;
-    Some(content)
+    file.read_to_end(&mut content)?;
+    Ok(Some(content))
 }
 
 /// Reads a package file's content with `read_cooked`, at a moment the caller picks.
-pub type ReadCooked<'a> = &'a dyn Fn(&Path) -> Option<Vec<u8>>;
-
-fn cooked_package(path: &Path, read: ReadCooked) -> Option<Package> {
-    match Package::read(read(path)?) {
-        Ok(package) => Some(package),
-        Err(problem) => {
-            log::debug!("left {} alone: {problem}", path.display());
-            None
-        }
-    }
-}
+pub type ReadCooked<'a> = &'a dyn Fn(&Path) -> io::Result<Option<Vec<u8>>>;
 
 /// The total `progress` reaches while a folder is checked or corrected.
 pub fn work(folder: &Path) -> u64 {
     package_files(folder).iter().map(|(_, meta)| meta.len()).sum()
 }
 
-/// Counts the mips in a mod folder that are not where the game keeps them. `progress` counts
-/// the bytes of the package files gone through.
-pub fn check(folder: &Path, table: &Table, progress: &Progress, read: ReadCooked) -> Result<u32> {
-    let mut misplaced = 0;
+/// Goes through a mod folder's cooked packages and counts the mips that are not where the game
+/// keeps them. `progress` counts the bytes of the package files gone through.
+pub fn check(folder: &Path, table: &Table, progress: &Progress, read: ReadCooked) -> Result<Looked> {
+    let mut looked = Looked::default();
     for (path, meta) in package_files(folder) {
-        if let Some(package) = cooked_package(&path, read) {
-            misplaced += compare(&package, &own_name(&path), table).misplaced.len() as u32;
+        if let Some(package) = looked.open(folder, &path, read) {
+            let compared = compare(&package, &own_name(&path), table);
+            looked.misplaced += compared.misplaced.len() as u32;
+            looked.count(folder, &path, &compared);
         }
         progress.add(meta.len())?;
     }
-    Ok(misplaced)
+    Ok(looked)
 }
 
-/// Gives every misplaced mip in a mod folder the place the game keeps it at, and returns how
-/// many there were. A package is replaced only once its corrected form has been read back.
-pub fn correct(folder: &Path, table: &Table, progress: &Progress) -> Result<u32> {
-    let mut corrected = 0;
+/// Gives every misplaced mip in a mod folder the place the game keeps it at. A package is
+/// replaced only once its corrected form has been read back.
+pub fn correct(folder: &Path, table: &Table, progress: &Progress) -> Result<Looked> {
+    let mut looked = Looked::default();
     for (path, meta) in package_files(folder) {
-        if let Some(package) = cooked_package(&path, &read_cooked) {
+        if let Some(package) = looked.open(folder, &path, &read_cooked) {
             let name = own_name(&path);
-            let misplaced = compare(&package, &name, table).misplaced;
-            if !misplaced.is_empty() {
-                write(&path, &name, package.into_image(), &misplaced, table)?;
-                corrected += misplaced.len() as u32;
+            let compared = compare(&package, &name, table);
+            looked.count(folder, &path, &compared);
+            if !compared.misplaced.is_empty() {
+                write(&path, &name, package.into_image(), &compared.misplaced, table)?;
+                looked.misplaced += compared.misplaced.len() as u32;
             }
         }
         progress.add(meta.len())?;
     }
-    Ok(corrected)
+    Ok(looked)
 }
 
 fn write(path: &Path, name: &str, mut image: Vec<u8>, misplaced: &[Misplaced], table: &Table) -> Result<()> {
@@ -205,7 +253,9 @@ fn write(path: &Path, name: &str, mut image: Vec<u8>, misplaced: &[Misplaced], t
 
 #[cfg(test)]
 mod tests {
-    use super::testing::{corrected_package, mod_package, uncooked_package, write_game};
+    use super::testing::{
+        corrected_package, cut_texture_package, defining_package, mod_package, uncooked_package, write_game,
+    };
     use super::*;
 
     #[test]
@@ -257,19 +307,37 @@ mod tests {
             told.store(done, std::sync::atomic::Ordering::Relaxed);
         });
         let before = stamp(folder.path(), game.path());
-        assert_eq!(check(folder.path(), &table, &progress, &read_cooked).unwrap(), 2);
+        let found = |misplaced| Looked { misplaced, read: 2, unread: vec!["Content/Broken.upk".into()] };
+        assert_eq!(check(folder.path(), &table, &progress, &read_cooked).unwrap(), found(2));
         assert_eq!(seen.load(std::sync::atomic::Ordering::Relaxed), total);
         assert_eq!(stamp(folder.path(), game.path()), before);
 
-        assert_eq!(correct(folder.path(), &table, &Progress::silent()).unwrap(), 2);
+        assert_eq!(correct(folder.path(), &table, &Progress::silent()).unwrap(), found(2));
         assert_eq!(fs::read(cooked.join("Plain.upk")).unwrap(), corrected_package());
         assert_eq!(fs::read(cooked.join("Map.UMAP")).unwrap(), corrected_package());
         assert!(!cooked.join("Map.UMAP.uncompressed_size").exists());
         assert_eq!(fs::read(folder.path().join("Content/Uncooked.upk")).unwrap(), uncooked_package());
         assert_eq!(fs::read_dir(&cooked).unwrap().count(), 2);
         assert_ne!(stamp(folder.path(), game.path()), before);
-        assert_eq!(check(folder.path(), &table, &Progress::silent(), &read_cooked).unwrap(), 0);
-        assert_eq!(correct(folder.path(), &table, &Progress::silent()).unwrap(), 0);
+        assert_eq!(check(folder.path(), &table, &Progress::silent(), &read_cooked).unwrap(), found(0));
+        assert_eq!(correct(folder.path(), &table, &Progress::silent()).unwrap(), found(0));
+    }
+
+    #[test]
+    fn a_package_with_a_texture_that_cannot_be_read_is_named_and_still_corrected() {
+        let game = tempfile::tempdir().unwrap();
+        write_game(game.path());
+        let table = table(game.path()).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        fs::create_dir_all(folder.path().join("Content/Maps")).unwrap();
+        fs::write(folder.path().join("Content/Maps/Cut.upk"), cut_texture_package()).unwrap();
+        fs::write(folder.path().join("Defining.upk"), defining_package()).unwrap();
+
+        let found = |misplaced| Looked { misplaced, read: 1, unread: vec!["Content/Maps/Cut.upk".into()] };
+        assert_eq!(check(folder.path(), &table, &Progress::silent(), &read_cooked).unwrap(), found(1));
+        assert_eq!(correct(folder.path(), &table, &Progress::silent()).unwrap(), found(1));
+        assert_eq!(check(folder.path(), &table, &Progress::silent(), &read_cooked).unwrap(), found(0));
+        assert_eq!(fs::read(folder.path().join("Defining.upk")).unwrap(), defining_package());
     }
 
     #[test]
@@ -304,14 +372,15 @@ mod tests {
         }
         let before = stamp(folder.path(), &fixtures.join("game"));
         let started = std::time::Instant::now();
-        let misplaced = check(folder.path(), &table, &Progress::silent(), &read_cooked).unwrap();
-        eprintln!("{misplaced} misplaced, checked in {:?}", started.elapsed());
-        assert!(misplaced > 0);
+        let looked = check(folder.path(), &table, &Progress::silent(), &read_cooked).unwrap();
+        eprintln!("{looked:?}, checked in {:?}", started.elapsed());
+        assert!(looked.misplaced > 0 && looked.unread.is_empty());
 
         let started = std::time::Instant::now();
-        assert_eq!(correct(folder.path(), &table, &Progress::silent()).unwrap(), misplaced);
+        assert_eq!(correct(folder.path(), &table, &Progress::silent()).unwrap(), looked);
         eprintln!("corrected in {:?}", started.elapsed());
-        assert_eq!(check(folder.path(), &table, &Progress::silent(), &read_cooked).unwrap(), 0);
+        let after = check(folder.path(), &table, &Progress::silent(), &read_cooked).unwrap();
+        assert_eq!(after, Looked { misplaced: 0, ..looked });
         assert_ne!(stamp(folder.path(), &fixtures.join("game")), before);
         assert!(
             fs::read_dir(folder.path())

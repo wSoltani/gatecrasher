@@ -9,6 +9,8 @@ const CACHE_NAME: &str = "TextureFileCacheName";
 /// Bulk data flags: the data is in another file, or there is none.
 const ELSEWHERE: u32 = 0x01;
 const UNUSED: u32 = 0x20;
+/// Object flag of a class's default object, which has the class's properties and no mips.
+const CLASS_DEFAULT: u64 = 0x200;
 
 /// A mip whose place differs from the game's: where its size and offset are in the package's
 /// image, and what the game says they are.
@@ -24,6 +26,8 @@ pub struct Compared {
     /// Mips that are where the game keeps them.
     pub right: usize,
     pub misplaced: Vec<Misplaced>,
+    /// Textures whose data is laid out in a way this reader doesn't know.
+    pub unread: usize,
 }
 
 struct Mip {
@@ -97,7 +101,17 @@ pub fn compare(package: &Package, own_name: &str, table: &Table) -> Compared {
             continue;
         }
         let Ok(export) = package.export(reference) else { continue };
-        let Ok((Some(cache), mips)) = mips(package, export) else { continue };
+        if export.flags & CLASS_DEFAULT != 0 {
+            continue;
+        }
+        let (cache, mips) = match mips(package, export) {
+            Ok((Some(cache), mips)) => (cache, mips),
+            Ok((None, _)) => continue,
+            Err(_) => {
+                compared.unread += 1;
+                continue;
+            }
+        };
         let (cache, path) = (cache.to_lowercase(), package.path(reference));
         let start = package.place(export).start;
         for (level, mip) in mips.iter().enumerate().filter(|(_, mip)| mip.flags & ELSEWHERE != 0) {
