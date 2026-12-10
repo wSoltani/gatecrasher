@@ -1,6 +1,7 @@
 import type { Icon } from "@phosphor-icons/react";
 import { CircleNotch, FileZip, PuzzlePiece, Warning, WarningCircle } from "@phosphor-icons/react";
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import { useState } from "react";
 
 import { cn } from "@/lib/cn";
 
@@ -136,14 +137,16 @@ export function ModArt({
   height?: number;
   className?: string;
 }) {
+  const [failed, setFailed] = useState<string | null>(null);
   const style = { width, height };
-  if (src) {
+  if (src && src !== failed) {
     return (
       <img
         src={src}
         alt=""
         loading="lazy"
         draggable={false}
+        onError={() => setFailed(src)}
         style={style}
         className={cn("shrink-0 rounded-sm bg-raised object-cover", className)}
       />

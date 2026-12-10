@@ -1,7 +1,8 @@
 use std::fs;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -37,7 +38,82 @@ pub struct CoreModStatus {
     pub error: Option<String>,
 }
 
+const PAGE_PAUSE: Duration = Duration::from_secs(1);
+const RETRY_AFTER: Duration = Duration::from_secs(300);
+/// How many pages are read between two refreshes of the list.
+const NEWS_EVERY: usize = 20;
+
+/// Keeps the reading of Workshop pages to one run at a time, and off for a while after a failure.
+#[derive(Default)]
+pub(super) struct NeedsReader {
+    reading: AtomicBool,
+    failed_at: Mutex<Option<Instant>>,
+}
+
+impl NeedsReader {
+    fn failed_at(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
+        self.failed_at.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn start(&self) -> bool {
+        let resting = self.failed_at().is_some_and(|failed| failed.elapsed() < RETRY_AFTER);
+        !resting && !self.reading.swap(true, Ordering::SeqCst)
+    }
+
+    fn finish(&self, failed: bool) {
+        *self.failed_at() = failed.then(Instant::now);
+        self.reading.store(false, Ordering::SeqCst);
+    }
+}
+
 impl App {
+    /// Reads in the background, once per mod, what the Workshop pages of `mods` list under
+    /// "Required items". `Event::Library` says when there is more to show.
+    pub fn read_workshop_needs(self: &Arc<Self>, game_id: i64, mods: &[library::Mod]) {
+        let unread: Vec<(String, u64)> = mods
+            .iter()
+            .filter(|found| found.needs.is_none() && found.error.is_none())
+            .filter_map(|found| Some((found.dlc_name.clone(), found.workshop_id?)))
+            .collect();
+        if unread.is_empty() || !self.needs.start() {
+            return;
+        }
+        let app = Arc::clone(self);
+        thread::spawn(move || {
+            let outcome = app.store_workshop_needs(game_id, &unread);
+            if let Err(error) = &outcome {
+                log::warn!("could not read a Workshop page: {error}");
+            }
+            app.needs.finish(outcome.is_err());
+        });
+    }
+
+    fn store_workshop_needs(&self, game_id: i64, unread: &[(String, u64)]) -> Result<()> {
+        let client = self.http()?;
+        let mut untold = 0;
+        let mut outcome = Ok(());
+        for (index, (dlc_name, workshop_id)) in unread.iter().enumerate() {
+            if index > 0 {
+                thread::sleep(PAGE_PAUSE);
+            }
+            outcome = workshop::required_items(client, *workshop_id).and_then(|needs| {
+                self.storage.update_mod_meta(game_id, dlc_name, |meta| meta.needs = Some(needs))
+            });
+            if outcome.is_err() {
+                break;
+            }
+            untold += 1;
+            if untold == NEWS_EVERY {
+                (self.emit)(Event::Library { game_id });
+                untold = 0;
+            }
+        }
+        if untold > 0 {
+            (self.emit)(Event::Library { game_id });
+        }
+        outcome
+    }
+
     /// Looks up every link or ID in the field, one per line. A line that is neither fails the whole
     /// request, so the field can show it while keeping the text.
     pub fn workshop_lookup(&self, input: &str) -> Result<Vec<Lookup>> {

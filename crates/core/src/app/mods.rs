@@ -220,7 +220,7 @@ impl App {
             Fix::KeepCopy { key, .. } => self.keep_copy(game_id, &key),
             Fix::AddFlag { keys } => self.add_flag(game_id, &keys),
             Fix::EpicPatch => self.apply_epic_patch(game_id),
-            Fix::InstallCore { .. } | Fix::Find { .. } => {
+            Fix::InstallCore { .. } | Fix::Find { .. } | Fix::Workshop { .. } => {
                 Err(Error::Invalid("this fix happens on the Get mods screen".into()))
             }
         }
@@ -352,6 +352,29 @@ mod tests {
         bench.app.undo(entry.id).unwrap();
         assert_eq!(bench.enabled(), ["A", "B"]);
         assert!(bench.app.undo(entry.id).is_err());
+    }
+
+    #[test]
+    fn on_epic_a_switch_also_ticks_the_mod_in_the_games_launcher() {
+        let bench = Bench::epic(Edition::Wotc);
+        bench.fake.add_mod("ModA", "RequiresXPACK=true");
+
+        bench.app.set_enabled(bench.game.id, &[bench.key("ModA")], true).unwrap();
+        assert!(
+            bench.ticked_in_launcher().unwrap().contains("<EnabledWOTCMods>\r\n    <string>MODA</string>")
+        );
+
+        bench.app.set_enabled(bench.game.id, &[bench.key("ModA")], false).unwrap();
+        assert!(bench.ticked_in_launcher().unwrap().contains("<EnabledWOTCMods />"));
+    }
+
+    #[test]
+    fn other_stores_leave_the_games_launcher_alone() {
+        let bench = Bench::new(Edition::Wotc);
+        bench.fake.add_mod("ModA", "RequiresXPACK=true");
+
+        bench.app.set_enabled(bench.game.id, &[bench.key("ModA")], true).unwrap();
+        assert_eq!(bench.ticked_in_launcher(), None);
     }
 
     #[test]

@@ -227,6 +227,7 @@ impl App {
                     meta.workshop_id = workshop_id;
                     meta.installed_at = Some(now());
                     meta.version.clone_from(&request.version);
+                    meta.needs = None;
                 })?;
                 if let Some((stored, size)) = &archive {
                     self.storage.add_archive(target.id, &candidate.info.dlc_name, stored, *size)?;

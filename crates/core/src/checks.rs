@@ -6,7 +6,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::epic_patch;
 use crate::game::{Edition, Game};
-use crate::library::{ALIEN_HUNTERS_HIGHLANDER, Declaration, Mod, WOTC_HIGHLANDER, highlander};
+use crate::library::{
+    ALIEN_HUNTERS_HIGHLANDER, Declaration, Mod, WOTC_HIGHLANDER, highlander, highlander_workshop_id,
+};
+use crate::workshop::Needed;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +75,11 @@ pub enum Fix {
     /// Search the Workshop or Nexus for a mod that isn't installed.
     Find {
         name: String,
+    },
+    /// Look up a Workshop item that a mod's page lists as required.
+    Workshop {
+        workshop_id: u64,
+        title: String,
     },
     /// Keep one folder of a duplicated mod and remove the others.
     KeepCopy {
@@ -174,10 +182,12 @@ impl<'a> Context<'a> {
                 declared.required.iter().any(|name| name.eq_ignore_ascii_case(highlander))
             })
         };
+        let listed = highlander_workshop_id(self.edition);
+        let lists = |found: &Mod| found.needs.iter().flatten().any(|need| Some(need.workshop_id) == listed);
         let needing: Vec<ModRef> = self
             .on
             .iter()
-            .filter(|found| found.uses_highlander || requires(found))
+            .filter(|found| found.uses_highlander || requires(found) || lists(found))
             .map(|found| ModRef::from(*found))
             .collect();
         if needing.is_empty() {
@@ -228,6 +238,23 @@ impl<'a> Context<'a> {
         }
     }
 
+    /// The items a mod's Workshop page requires that aren't on, each with its installed copy.
+    /// The Highlander has a check of its own.
+    fn unmet_listed(&self, found: &'a Mod) -> Vec<(&'a Needed, Option<&'a Mod>)> {
+        let highlander = highlander_workshop_id(self.edition);
+        let has = |other: &Mod, need: &Needed| other.workshop_id == Some(need.workshop_id);
+        found
+            .needs
+            .iter()
+            .flatten()
+            .filter(|need| {
+                Some(need.workshop_id) != highlander && found.workshop_id != Some(need.workshop_id)
+            })
+            .filter(|need| !self.on.iter().any(|other| has(other, need)))
+            .map(|need| (need, self.mods.iter().find(|other| other.error.is_none() && has(other, need))))
+            .collect()
+    }
+
     fn required(&self, findings: &mut Vec<Finding>) {
         let covered: HashSet<String> = self
             .declared
@@ -236,9 +263,24 @@ impl<'a> Context<'a> {
             .map(|name| name.to_lowercase())
             .collect();
         for found in &self.on {
-            let Some(declared) = self.declared_for(found) else { continue };
+            let listed = self.unmet_listed(found);
+            let listed_missing = listed.iter().any(|(_, copy)| copy.is_none());
             let mut seen = HashSet::new();
-            for name in &declared.required {
+            let turn_on = |copy: &Mod, id_part: &str| {
+                let mut finding = Finding::new(
+                    Check::MissingRequired,
+                    &[&found.dlc_name, id_part],
+                    vec![ModRef::from(*found)],
+                );
+                finding.target = Some(copy.title.clone());
+                finding.target_installed = true;
+                finding.fixes = vec![Fix::TurnOn { key: copy.key.clone(), title: copy.title.clone() }];
+                finding
+            };
+
+            let named =
+                self.declared_for(found).map(|declared| declared.required.as_slice()).unwrap_or_default();
+            for name in named {
                 let lowered = name.to_lowercase();
                 let satisfied = self.is_on(name)
                     || covered.contains(&lowered)
@@ -246,24 +288,44 @@ impl<'a> Context<'a> {
                 if satisfied || !seen.insert(lowered) {
                     continue;
                 }
-                let mut finding = Finding::new(
-                    Check::MissingRequired,
-                    &[&found.dlc_name, name],
-                    vec![ModRef::from(*found)],
-                );
                 match self.installed(name) {
-                    Some(copy) => {
-                        finding.target = Some(copy.title.clone());
-                        finding.target_installed = true;
-                        finding.fixes =
-                            vec![Fix::TurnOn { key: copy.key.clone(), title: copy.title.clone() }];
-                    }
+                    Some(copy) => findings.push(turn_on(copy, name)),
+                    // A name nobody can look up; the Workshop page's own list says it better.
+                    None if listed_missing => {}
                     None => {
+                        let mut finding = Finding::new(
+                            Check::MissingRequired,
+                            &[&found.dlc_name, name],
+                            vec![ModRef::from(*found)],
+                        );
                         finding.target = Some(name.clone());
                         finding.fixes = vec![Fix::Find { name: name.clone() }];
+                        findings.push(finding);
                     }
                 }
-                findings.push(finding);
+            }
+
+            for (need, copy) in listed {
+                let id = need.workshop_id.to_string();
+                match copy {
+                    Some(copy) => {
+                        let lowered = copy.dlc_name.to_lowercase();
+                        if !covered.contains(&lowered) && seen.insert(lowered) {
+                            findings.push(turn_on(copy, &id));
+                        }
+                    }
+                    None => {
+                        let mut finding = Finding::new(
+                            Check::MissingRequired,
+                            &[&found.dlc_name, &id],
+                            vec![ModRef::from(*found)],
+                        );
+                        finding.target = Some(need.title.clone());
+                        finding.fixes =
+                            vec![Fix::Workshop { workshop_id: need.workshop_id, title: need.title.clone() }];
+                        findings.push(finding);
+                    }
+                }
             }
         }
     }
@@ -521,6 +583,40 @@ mod tests {
             [Fix::TurnOn { key: highlander.to_string_lossy().into(), title: "Highlander".into() }]
         );
         assert!(run(&fake.game, &fake.scan(&["A", "B", WOTC_HIGHLANDER]), &[]).is_empty());
+    }
+
+    #[test]
+    fn items_a_workshop_page_requires_have_to_be_on() {
+        let fake = FakeGame::new(Edition::Wotc);
+        fake.add_mod("A", "publishedFileId=1\r\nRequiresXPACK=true");
+        fake.add_mod("Lib", "Title=Library\r\npublishedFileId=2\r\nRequiresXPACK=true");
+        config(
+            &fake,
+            "A",
+            "XComGame.ini",
+            "[A CHModDependency]\n+RequiredMods=\"Lib\"\n+RequiredMods=\"Gone\"\n",
+        );
+        let listed = |ids: &[u64]| {
+            Some(ids.iter().map(|id| Needed { workshop_id: *id, title: format!("Item {id}") }).collect())
+        };
+        let scan = |on: &[&str], needs: Option<Vec<Needed>>| {
+            let mut mods = fake.scan(on);
+            mods.iter_mut().find(|found| found.is("A")).unwrap().needs = needs;
+            mods
+        };
+
+        let findings = run(&fake.game, &scan(&["A"], listed(&[1_134_256_495])), &[]);
+        assert_eq!(of(&findings, Check::Highlander).len(), 1);
+
+        let findings = run(&fake.game, &scan(&["A"], listed(&[2, 3])), &[]);
+        let missing = of(&findings, Check::MissingRequired);
+        assert_eq!(missing.len(), 2);
+        assert!(matches!(&missing[0].fixes[0], Fix::TurnOn { title, .. } if title == "Library"));
+        assert_eq!(missing[1].target.as_deref(), Some("Item 3"));
+        assert_eq!(missing[1].fixes, [Fix::Workshop { workshop_id: 3, title: "Item 3".into() }]);
+
+        let findings = run(&fake.game, &scan(&["A", "Lib"], listed(&[2])), &[]);
+        assert_eq!(of(&findings, Check::MissingRequired)[0].fixes, [Fix::Find { name: "Gone".into() }]);
     }
 
     #[test]

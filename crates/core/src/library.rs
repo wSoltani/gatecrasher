@@ -15,11 +15,20 @@ use crate::ini::{Ini, bare_key, unquote};
 use crate::modinfo::{self, ModInfo};
 use crate::storage::{ModMeta, Source};
 use crate::text;
+use crate::workshop::Needed;
 
 pub const WOTC_HIGHLANDER: &str = "X2WOTCCommunityHighlander";
 pub const BASE_HIGHLANDER: &str = "X2CommunityHighlander";
 /// The part of the War of the Chosen Highlander that a game with the Alien Hunters DLC also needs.
 pub const ALIEN_HUNTERS_HIGHLANDER: &str = "DLC2CommunityHighlander";
+
+/// The Workshop item of an edition's Highlander, where Gatecrasher knows it.
+pub fn highlander_workshop_id(edition: Edition) -> Option<u64> {
+    match edition {
+        Edition::Base => None,
+        Edition::Wotc => Some(1_134_256_495),
+    }
+}
 
 pub fn highlander(edition: Edition) -> &'static str {
     match edition {
@@ -84,6 +93,8 @@ pub struct Mod {
     pub uses_highlander: bool,
     pub config_files: Vec<String>,
     pub declarations: Vec<Declaration>,
+    /// What the mod's Workshop page lists as required; `None` until the page has been read.
+    pub needs: Option<Vec<Needed>>,
     pub overrides: Vec<ClassOverride>,
     /// Set when the folder couldn't be read; the row says so and the rest of the list still loads.
     pub error: Option<String>,
@@ -199,6 +210,7 @@ fn read(
         user_tags: known.tags,
         requires_xpack: info.requires_xpack,
         broken: known.broken,
+        needs: known.needs,
         has_archive: false,
         workshop_id,
         source,

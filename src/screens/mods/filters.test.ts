@@ -33,6 +33,7 @@ function mod(title: string, patch: Partial<Mod> = {}): Mod {
     usesHighlander: false,
     configFiles: [],
     declarations: [],
+    needs: null,
     overrides: [],
     error: null,
     ...patch,

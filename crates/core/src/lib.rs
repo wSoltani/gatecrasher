@@ -10,6 +10,7 @@ pub mod github;
 pub mod ini;
 pub mod install;
 pub mod launch;
+pub mod launcher_list;
 pub mod library;
 pub mod modinfo;
 pub mod modlist;

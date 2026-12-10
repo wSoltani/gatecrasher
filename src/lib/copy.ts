@@ -127,6 +127,7 @@ export function fixDone(fix: Fix, finding: Finding): string {
       return EPIC_PATCHED;
     case "installCore":
     case "find":
+    case "workshop":
       return "";
   }
 }
@@ -170,6 +171,8 @@ export function fixLabel(fix: Fix, finding?: Finding): string {
       return "Install from GitHub";
     case "find":
       return `Find ${nameOf(fix.name)}`;
+    case "workshop":
+      return `Find ${fix.title}`;
     case "keepCopy":
       return `Keep ${fileName(fix.folder)}`;
     case "addFlag":

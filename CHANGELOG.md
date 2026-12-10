@@ -3,6 +3,18 @@
 The release workflow publishes the notes under a version's heading, and the app shows them
 before it updates.
 
+## 1.0.0-beta.3
+
+Epic:
+
+- Turning a mod on or off now takes effect on Epic. The game's own launcher keeps its own list of ticked mods and overwrote Gatecrasher's at every start. Gatecrasher now writes that list too, so the launcher shows and starts what Gatecrasher says.
+- Launch no longer stays on "Starting" when you close the game's launcher without pressing Play.
+
+Mods and checks:
+
+- The Dependencies tab lists what a mod's Workshop page requires, and Checks ask for a required item that is off or not installed. Gatecrasher reads each mod's public Workshop page once, in the background.
+- The Workshop tab shows the picture of a mod you looked up.
+
 ## 1.0.0-beta.2
 
 Epic:

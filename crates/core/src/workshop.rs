@@ -1,4 +1,5 @@
-//! Looks Workshop items up on GGNetwork. The download itself happens in the user's browser.
+//! Looks Workshop items up on GGNetwork and reads what their Workshop pages say they need.
+//! The download itself happens in the user's browser.
 
 use std::time::Duration;
 
@@ -20,6 +21,14 @@ pub struct Item {
     /// The page to open in the browser; missing while GGNetwork is still preparing the file.
     pub url: Option<String>,
     pub queue_position: Option<u64>,
+}
+
+/// Another Workshop item that an item's page lists under "Required items".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Needed {
+    pub workshop_id: u64,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, thiserror::Error)]
@@ -87,6 +96,53 @@ pub fn lookup(client: &reqwest::blocking::Client, workshop_id: u64) -> Result<It
         .and_then(|response| response.json::<Value>())
         .map_err(|_| Error::Workshop(Problem::NotResponding))?;
     read_response(workshop_id, &response).map_err(Error::Workshop)
+}
+
+/// What an item's public Workshop page lists under "Required items". Neither GGNetwork nor
+/// Steam's keyless API says. A page that isn't an item's, such as a removed one, lists nothing.
+pub fn required_items(client: &reqwest::blocking::Client, workshop_id: u64) -> Result<Vec<Needed>> {
+    let page = client
+        .get(page_url(workshop_id))
+        .send()
+        .and_then(reqwest::blocking::Response::error_for_status)
+        .and_then(reqwest::blocking::Response::text)
+        .map_err(|error| Error::Network(error.to_string()))?;
+    Ok(read_required(&page, workshop_id))
+}
+
+const REQUIRED_SECTION: &str = "id=\"RequiredItems\"";
+const REQUIRED_ITEM: &str = "class=\"requiredItem\"";
+const ITEM_LINK: &str = "filedetails/?id=";
+
+fn plain(html: &str) -> String {
+    ["&quot;", "&#039;", "&#39;", "&lt;", "&gt;", "&amp;"]
+        .iter()
+        .zip(["\"", "'", "'", "<", ">", "&"])
+        .fold(html.trim().to_owned(), |text, (entity, character)| text.replace(entity, character))
+}
+
+fn read_required(page: &str, own_id: u64) -> Vec<Needed> {
+    let Some(section) = page.find(REQUIRED_SECTION).map(|start| &page[start..]) else {
+        return Vec::new();
+    };
+    let mut needed: Vec<Needed> = Vec::new();
+    for (at, _) in section.match_indices(REQUIRED_ITEM) {
+        let linked = section[..at].rfind(ITEM_LINK).map(|link| &section[link + ITEM_LINK.len()..at]);
+        let workshop_id = linked.and_then(|link| {
+            link[..link.bytes().position(|byte| !byte.is_ascii_digit()).unwrap_or(link.len())].parse().ok()
+        });
+        let title = section[at..]
+            .split_once('>')
+            .and_then(|(_, rest)| rest.split_once('<'))
+            .map(|(title, _)| plain(title));
+        if let (Some(workshop_id), Some(title)) = (workshop_id, title)
+            && workshop_id != own_id
+            && needed.iter().all(|known| known.workshop_id != workshop_id)
+        {
+            needed.push(Needed { workshop_id, title });
+        }
+    }
+    needed
 }
 
 fn text(value: &Value) -> Option<String> {
@@ -175,6 +231,30 @@ mod tests {
             Err(Problem::DailyLimit)
         );
         assert_eq!(read_response(1, &json!(null)), Err(Problem::NotResponding));
+    }
+
+    #[test]
+    fn reads_the_required_items_of_a_workshop_page() {
+        let page = "<a href=\"https://steamcommunity.com/sharedfiles/filedetails/?id=5\">Other</a>
+            <div class=\"requiredItemsContainer\" id=\"RequiredItems\">
+            \t<a href=\"https://steamcommunity.com/workshop/filedetails/?id=1134256495\" target=\"_blank\" data-subscribed=\"0\">
+            \t<div class=\"requiredItem\">
+            \t\tX2WOTCCommunityHighlander v1.32.0\t\t</div>
+            \t</a>
+            \t<a href=\"https://steamcommunity.com/workshop/filedetails/?id=667104300\" target=\"_blank\">
+            \t<div class=\"requiredItem\">
+            \t\t[WotC] Mod Config Menu &amp; &quot;More&quot;</div>
+            \t</a>
+            </div>";
+
+        assert_eq!(
+            read_required(page, 1_289_686_596),
+            [
+                Needed { workshop_id: 1_134_256_495, title: "X2WOTCCommunityHighlander v1.32.0".into() },
+                Needed { workshop_id: 667_104_300, title: "[WotC] Mod Config Menu & \"More\"".into() },
+            ]
+        );
+        assert!(read_required("<div class=\"workshopItemTitle\">Mod</div>", 1).is_empty());
     }
 
     #[test]

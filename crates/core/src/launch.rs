@@ -12,10 +12,36 @@ use crate::error::{Error, Result};
 use crate::game::{EPIC_APP_NAME, EXE_NAME, Game, LaunchMethod, LaunchOptions, STEAM_APP_ID, Store};
 use crate::text;
 
-pub fn is_running() -> bool {
-    let Ok(mut system) = System::new() else { return false };
+/// The game's own launcher runs as `ModLauncher.exe` or `ModLauncherWPF.exe`.
+const GAME_LAUNCHER_PREFIX: &str = "modlauncher";
+
+/// How far a launch has got, going by the processes that are running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shown {
+    Nothing,
+    /// The game's own launcher, where the player still has to press Play.
+    Launcher,
+    Game,
+}
+
+pub fn shown() -> Shown {
+    let Ok(mut system) = System::new() else { return Shown::Nothing };
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    system.processes().values().any(|process| process.name().eq_ignore_ascii_case(EXE_NAME))
+    let mut shown = Shown::Nothing;
+    for process in system.processes().values() {
+        let name = process.name();
+        if name.eq_ignore_ascii_case(EXE_NAME) {
+            return Shown::Game;
+        }
+        if name.to_string_lossy().to_lowercase().starts_with(GAME_LAUNCHER_PREFIX) {
+            shown = Shown::Launcher;
+        }
+    }
+    shown
+}
+
+pub fn is_running() -> bool {
+    shown() == Shown::Game
 }
 
 /// Splits extra arguments on spaces, keeping quoted parts together.

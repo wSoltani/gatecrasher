@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::game::{Edition, Game, LaunchMethod, ModRoot, RootKind, Store, WriteMethod};
+use crate::workshop::Needed;
 
 const SCHEMA: &str = "
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
@@ -175,6 +176,8 @@ pub struct ModMeta {
     pub installed_at: Option<i64>,
     pub tags: Vec<String>,
     pub broken: bool,
+    /// What the mod's Workshop page says it needs; `None` until the page has been read.
+    pub needs: Option<Vec<Needed>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -19,6 +19,7 @@ import type {
   Library,
   Lookup,
   Mod,
+  Needed,
   Profile,
   Recycled,
   Settings,
@@ -64,6 +65,7 @@ interface Seed {
   category?: string;
   description?: string;
   workshopId?: number;
+  needs?: Needed[];
   requires?: string[];
   replaces?: string[];
   tags?: string[];
@@ -193,6 +195,10 @@ const SEEDS: Seed[] = [
     daysAgo: 50,
     category: "Gameplay",
     workshopId: 1123174832,
+    needs: [
+      { workshopId: 1134256495, title: "X2WOTCCommunityHighlander v1.32.0" },
+      { workshopId: 2550561145, title: "[WOTC] Community Promotion Screen" },
+    ],
   },
 ];
 
@@ -269,6 +275,7 @@ function seedMod(seed: Seed, index: number): Mod {
           },
         ]
       : [],
+    needs: seed.needs ?? (seed.workshopId ? [] : null),
     overrides: (seed.replaces ?? []).map((baseClass) => ({
       baseClass,
       modClass: `${seed.dlcName}_${baseClass}`,
@@ -544,7 +551,9 @@ function findingsOf(gameId: number): Finding[] {
     });
   }
 
-  const needing = on.filter((mod) => mod.usesHighlander);
+  const lists = (mod: Mod, workshopId: number) =>
+    (mod.needs ?? []).some((need) => need.workshopId === workshopId);
+  const needing = on.filter((mod) => mod.usesHighlander || lists(mod, 1134256495));
   if (needing.length > 0 && !isOn(highlander)) {
     const copy = mods.find((mod) => mod.dlcName === highlander);
     found.push({
@@ -574,6 +583,29 @@ function findingsOf(gameId: number): Finding[] {
         targetInstalled: Boolean(copy),
         fixes: [
           copy ? { kind: "turnOn", key: copy.key, title: copy.title } : { kind: "find", name },
+        ],
+      });
+    }
+  }
+  for (const mod of on) {
+    for (const need of mod.needs ?? []) {
+      if (
+        need.workshopId === 1134256495 ||
+        on.some((other) => other.workshopId === need.workshopId)
+      )
+        continue;
+      const copy = mods.find((other) => other.workshopId === need.workshopId);
+      found.push({
+        ...base,
+        id: `MissingRequired:${mod.dlcName}:${need.workshopId}`.toLowerCase(),
+        check: "missingRequired",
+        mods: [ref(mod)],
+        target: copy?.title ?? need.title,
+        targetInstalled: Boolean(copy),
+        fixes: [
+          copy
+            ? { kind: "turnOn", key: copy.key, title: copy.title }
+            : { kind: "workshop", workshopId: need.workshopId, title: need.title },
         ],
       });
     }
