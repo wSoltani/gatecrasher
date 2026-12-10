@@ -106,6 +106,7 @@ function CardShell({
   title: string;
   workshopId: number;
   size?: string;
+  /** A web address, unlike the picture of a mod on disk. */
   image?: string | null;
   failed?: boolean;
   actions?: ReactNode;
@@ -120,7 +121,7 @@ function CardShell({
       )}
     >
       <div className="flex items-center gap-3.5">
-        <ModArt src={image && imageUrl(image)} />
+        <ModArt src={image} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="truncate text-14 leading-[18px] font-medium text-fg" data-selectable>
             {title}
