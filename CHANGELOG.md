@@ -3,6 +3,18 @@
 The release workflow publishes the notes under a version's heading, and the app shows them
 before it updates.
 
+## 1.0.0-beta.4
+
+Launch:
+
+- When you close the game's launcher without pressing Play, Launch is back within two seconds. It used to stay on "Starting" for 20.
+- Launch starts nothing while the game or its launcher is already running, so the game can't be started twice.
+
+Mods and checks:
+
+- A mod you install shows what its Workshop page requires a few seconds later. Before, that could take a restart of Gatecrasher.
+- The Workshop tab shows the picture of a mod you looked up. In beta.3 it showed the placeholder icon.
+
 ## 1.0.0-beta.3
 
 Epic:

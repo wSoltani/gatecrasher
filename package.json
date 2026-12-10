@@ -1,7 +1,7 @@
 {
   "name": "gatecrasher",
   "private": true,
-  "version": "1.0.0-beta.3",
+  "version": "1.0.0-beta.4",
   "description": "Mod manager for XCOM 2",
   "license": "GPL-3.0-or-later",
   "type": "module",
