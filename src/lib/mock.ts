@@ -414,6 +414,21 @@ for (const each of state.games) {
     usedAt: NOW,
   });
 }
+if (!firstRun && !emptyGames) {
+  state.recycled = seedMods()
+    .slice(30, 33)
+    .map((mod, index) => ({
+      id: 70 + index,
+      gameId: 1,
+      dlcName: `${mod.dlcName}Old`,
+      title: `${mod.title} (old copy)`,
+      original: `${mod.folder}Old`,
+      stored: `recycle\\${mod.dlcName}Old`,
+      size: mod.size,
+      removedAt: NOW - (index * 3 + 1) * DAY,
+      mod: { ...mod, key: `${mod.key}Old`, dlcName: `${mod.dlcName}Old`, enabled: false },
+    }));
+}
 if (!firstRun) {
   state.profiles.push(
     {
@@ -665,6 +680,8 @@ const handlers: Handlers = {
     games: structuredClone(state.games),
     settings: { ...state.settings },
     version: __APP_VERSION__,
+    logFile:
+      "C:\\Users\\Commander\\AppData\\Local\\io.github.wsoltani.gatecrasher\\logs\\Gatecrasher.log",
   }),
   save_settings: ({ settings }) => {
     state.settings = { ...settings };
@@ -692,7 +709,10 @@ const handlers: Handlers = {
         continue;
       const added = game(state.nextId++, install.store, edition, install.root);
       state.games.push(added);
-      const mods = state.games.length <= 2 && edition === "wotc" ? seedMods() : [];
+      const mods =
+        state.games.length <= 2 && edition === "wotc"
+          ? seedMods().filter((mod) => mod.dlcName !== "X2WOTCCommunityHighlander")
+          : [];
       state.mods.set(added.id, mods);
     }
     return structuredClone(state.games);
@@ -1217,7 +1237,7 @@ const handlers: Handlers = {
   restore_backup: () => null,
   diagnostics: () =>
     `Gatecrasher ${__APP_VERSION__}\nSystem: windows x86_64\n\nEpic Wotc\n  Game folder: C:\\Games\\XCOM2\\XCom2-WarOfTheChosen\n  Mods: 42 installed, 38 on`,
-  open_log_folder: () => null,
+  open_log: () => null,
   open_path: () => null,
   reveal_path: () => null,
   open_url: ({ url }) => {

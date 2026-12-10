@@ -45,7 +45,7 @@ export function Dialog({
             "transition-[opacity,translate] duration-150 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-[calc(-50%+4px)] data-[starting-style]:opacity-0",
           )}
         >
-          <div className="flex items-start gap-3 pt-5 pr-4 pl-6">
+          <div className={cn("flex items-start gap-3 pt-5 pr-4 pl-6", !children && "pb-5")}>
             <div className="flex grow flex-col gap-1.5">
               <BaseDialog.Title className="m-0 font-display text-24 leading-7 font-bold text-fg">
                 {title}
@@ -61,9 +61,11 @@ export function Dialog({
             </div>
             <BaseDialog.Close render={<IconButton icon={X} label="Close" />} />
           </div>
-          <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto px-6 pt-4 pb-5">
-            {children}
-          </div>
+          {children && (
+            <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto px-6 pt-4 pb-5">
+              {children}
+            </div>
+          )}
           {footer && (
             <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-3.5">
               {footer}

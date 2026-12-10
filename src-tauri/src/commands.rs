@@ -58,13 +58,17 @@ struct Boot {
     games: Vec<Game>,
     settings: Settings,
     version: String,
+    log_file: PathBuf,
 }
 
 #[tauri::command]
 async fn boot(handle: AppHandle, core: Core<'_>) -> Reply<Boot> {
     let version = handle.package_info().version.to_string();
-    let boot = run(&core, move |core| Ok(Boot { games: core.games()?, settings: core.settings()?, version }))
-        .await?;
+    let log_file = log_file(&handle)?;
+    let boot = run(&core, move |core| {
+        Ok(Boot { games: core.games()?, settings: core.settings()?, version, log_file })
+    })
+    .await?;
     boot.games.iter().for_each(|game| allow_images(&handle, game));
     Ok(boot)
 }
@@ -414,10 +418,10 @@ async fn restore_backup(core: Core<'_>, backup_id: i64) -> Reply<()> {
 #[tauri::command]
 async fn diagnostics(handle: AppHandle, core: Core<'_>) -> Reply<String> {
     let version = handle.package_info().version.to_string();
-    let log = handle.path().app_log_dir().map(|folder| folder.join("Gatecrasher.log")).ok();
+    let log = log_file(&handle)?;
     run(&core, move |core| {
         let mut report = core.diagnostics(&version)?;
-        let recent = log.and_then(|log| std::fs::read_to_string(log).ok()).unwrap_or_default();
+        let recent = std::fs::read_to_string(log).unwrap_or_default();
         let warnings: Vec<&str> =
             recent.lines().filter(|line| line.contains("[WARN]") || line.contains("[ERROR]")).collect();
         if !warnings.is_empty() {
@@ -429,10 +433,17 @@ async fn diagnostics(handle: AppHandle, core: Core<'_>) -> Reply<String> {
     .await
 }
 
+pub const LOG_NAME: &str = "Gatecrasher";
+
+fn log_file(handle: &AppHandle) -> Reply<PathBuf> {
+    Ok(handle.path().app_log_dir().map_err(internal)?.join(format!("{LOG_NAME}.log")))
+}
+
 #[tauri::command]
-fn open_log_folder(handle: AppHandle) -> Reply<()> {
-    let folder = handle.path().app_log_dir().map_err(internal)?;
-    handle.opener().open_path(folder.to_string_lossy(), None::<&str>).map_err(internal)
+fn open_log(handle: AppHandle) -> Reply<()> {
+    let file = log_file(&handle)?;
+    let target = if file.is_file() { file } else { handle.path().app_log_dir().map_err(internal)? };
+    handle.opener().open_path(target.to_string_lossy(), None::<&str>).map_err(internal)
 }
 
 #[tauri::command]
@@ -527,7 +538,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         backups,
         restore_backup,
         diagnostics,
-        open_log_folder,
+        open_log,
         open_path,
         reveal_path,
         open_url,

@@ -8,6 +8,7 @@ interface AppContext {
   games: Game[];
   settings: Settings;
   version: string;
+  logFile: string;
   /** The game every screen is about, or `undefined` before setup. */
   game: Game | undefined;
   switchGame: (gameId: number) => Promise<void>;

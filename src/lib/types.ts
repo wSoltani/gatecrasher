@@ -45,6 +45,7 @@ export interface Boot {
   games: Game[];
   settings: Settings;
   version: string;
+  logFile: string;
 }
 
 export interface FoundInstall {
@@ -432,7 +433,7 @@ export interface Commands {
   backups: { args: void; reply: BackupEntry[] };
   restore_backup: { args: { backupId: number }; reply: null };
   diagnostics: { args: void; reply: string };
-  open_log_folder: { args: void; reply: null };
+  open_log: { args: void; reply: null };
   open_path: { args: { path: string }; reply: null };
   reveal_path: { args: { path: string }; reply: null };
   open_url: { args: { url: string }; reply: null };

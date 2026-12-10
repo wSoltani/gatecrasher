@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use gatecrasher_core::App;
 use tauri::{Emitter, Manager};
+use tauri_plugin_log::{Target, TargetKind};
 
 /// The channel the core's events reach the window on.
 const EVENT: &str = "gatecrasher";
@@ -17,7 +18,15 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
-        .plugin(tauri_plugin_log::Builder::new().level(log::LevelFilter::Info).build())
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .targets([
+                    Target::new(TargetKind::Stdout),
+                    Target::new(TargetKind::LogDir { file_name: Some(commands::LOG_NAME.into()) }),
+                ])
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())

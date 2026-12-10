@@ -18,7 +18,7 @@ export function Switch({ checked, onCheckedChange, label, disabled, className }:
       disabled={disabled}
       aria-label={label}
       className={cn(
-        "group inline-flex h-6 w-10 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 data-[disabled]:opacity-45",
+        "group inline-flex h-6 w-9 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 data-[disabled]:opacity-45",
         className,
       )}
     >
