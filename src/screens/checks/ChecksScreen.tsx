@@ -3,10 +3,12 @@ import {
   Check as CheckIcon,
   CheckCircle,
   EyeSlash,
+  MagnifyingGlass,
   Warning,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { type ReactNode, useState } from "react";
+import { useNavigate } from "react-router";
 
 import { useGame } from "@/app/context";
 import { showError, useLibrary, useLibraryActions } from "@/app/library";
@@ -19,7 +21,9 @@ import { FixButtons } from "@/features/checks/FixButtons";
 import { CHECK_PASSED, CHECK_TITLES, errorText, findingDetail, findingText } from "@/lib/copy";
 import { editionName, plural } from "@/lib/format";
 import { call, reportOf } from "@/lib/ipc";
+import { KNOWN_WORKSHOP_IDS } from "@/lib/links";
 import type { Check, Finding, Game, Library } from "@/lib/types";
+import { useWorkshop } from "@/screens/get/workshop";
 
 const DESCRIPTION = "Checks run after every change and before launch.";
 
@@ -47,15 +51,58 @@ function checksFor({ edition, store }: Game): Check[] {
   return ORDER.filter((check) => !skipped.includes(check));
 }
 
-function Group({ name, count, children }: { name: string; count: number; children: ReactNode }) {
+function Group({
+  name,
+  count,
+  action,
+  children,
+}: {
+  name: string;
+  count: number;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="m-0 flex items-center gap-2 text-13 leading-5 font-semibold text-fg-muted">
-        {name}
-        <Count value={count} tone="neutral" />
-      </h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="m-0 flex items-center gap-2 text-13 leading-5 font-semibold text-fg-muted">
+          {name}
+          <Count value={count} tone="neutral" />
+        </h2>
+        {action}
+      </div>
       {children}
     </section>
+  );
+}
+
+/** The Workshop items the findings ask for, each once. */
+function workshopIdsOf(findings: Finding[]): number[] {
+  const ids = findings.flatMap((finding) =>
+    finding.fixes.flatMap((fix) => {
+      if (fix.kind === "workshop") return [fix.workshopId];
+      const known = fix.kind === "find" ? KNOWN_WORKSHOP_IDS[fix.name.toLowerCase()] : undefined;
+      return known === undefined ? [] : [known];
+    }),
+  );
+  return [...new Set(ids)];
+}
+
+function FindAllButton({ findings }: { findings: Finding[] }) {
+  const navigate = useNavigate();
+  const ids = workshopIdsOf(findings);
+  if (ids.length < 2) return null;
+  return (
+    <Button
+      size="sm"
+      icon={MagnifyingGlass}
+      onClick={() => {
+        void useWorkshop.getState().lookUp(ids.join("\n"));
+        void navigate("/get/workshop");
+      }}
+    >
+      Find all on Workshop
+    </Button>
   );
 }
 
@@ -122,7 +169,12 @@ function Results({ library }: { library: Library }) {
         const found = open.filter((finding) => finding.check === check);
         return (
           found.length > 0 && (
-            <Group key={check} name={CHECK_TITLES[check]} count={found.length}>
+            <Group
+              key={check}
+              name={CHECK_TITLES[check]}
+              count={found.length}
+              action={check === "missingRequired" && <FindAllButton findings={found} />}
+            >
               {found.map((finding) => (
                 <FindingCard
                   key={finding.id}
