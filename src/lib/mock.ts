@@ -3,7 +3,7 @@
  * work, screenshots and tests. It is loaded on demand and never inside the app itself.
  *
  * `?mock=` in the address picks a starting state: `first-run`, `empty`, `running`, `crashed`,
- * `update`, `slow`.
+ * `update`, `slow`. `?theme=light` starts in the light theme.
  */
 import type { Backend, Command } from "./ipc";
 import type {
@@ -26,7 +26,8 @@ import type {
   Waiting,
 } from "./types";
 
-const scenario = new URLSearchParams(window.location.search).get("mock") ?? "";
+const params = new URLSearchParams(window.location.search);
+const scenario = params.get("mock") ?? "";
 const NOW = Math.floor(Date.UTC(2026, 11, 9, 14, 30) / 1000);
 const DAY = 86_400;
 
@@ -336,7 +337,7 @@ const firstRun = scenario === "first-run";
 
 const state: State = {
   settings: {
-    theme: "dark",
+    theme: params.get("theme") === "light" ? "light" : "dark",
     channel: "stable",
     checkUpdatesOnStart: true,
     backupsToKeep: 20,
