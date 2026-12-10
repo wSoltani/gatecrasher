@@ -3,7 +3,7 @@
  * work, screenshots and tests. It is loaded on demand and never inside the app itself.
  *
  * `?mock=` in the address picks a starting state: `first-run`, `empty`, `running`, `crashed`,
- * `update`, `slow`. `?theme=light` starts in the light theme.
+ * `update`, `slow`, `old-epic`. `?theme=light` starts in the light theme.
  */
 import type { Backend, Command } from "./ipc";
 import type {
@@ -1195,6 +1195,14 @@ const handlers: Handlers = {
     return created;
   },
   play_state: () => ({ running: state.running, crash: library(1).crash }),
+  launch_line_to_paste: ({ gameId }) => {
+    const { store, launchOptions: options } = gameOf(gameId);
+    if (store !== "epic" || scenario !== "old-epic") return null;
+    const language = options.language ? [`-language=${options.language}`] : [];
+    return [...options.flags, ...language, options.extra]
+      .filter((argument) => argument && !/^-(review|noRedScreens)$/i.test(argument))
+      .join(" ");
+  },
   launch: ({ gameId }) => {
     emit({ type: "game", gameId, state: "starting" });
     void (async () => {

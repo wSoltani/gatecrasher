@@ -377,6 +377,11 @@ async fn launch(handle: AppHandle, core: Core<'_>, game_id: i64) -> Reply<()> {
 }
 
 #[tauri::command]
+async fn launch_line_to_paste(core: Core<'_>, game_id: i64) -> Reply<Option<String>> {
+    run(&core, move |core| core.launch_line_to_paste(game_id)).await
+}
+
+#[tauri::command]
 async fn dismiss_crash(core: Core<'_>, game_id: i64) -> Reply<()> {
     run(&core, move |core| core.dismiss_crash(game_id)).await
 }
@@ -530,6 +535,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         import_profile,
         play_state,
         launch,
+        launch_line_to_paste,
         dismiss_crash,
         storage_summary,
         clean_archives,

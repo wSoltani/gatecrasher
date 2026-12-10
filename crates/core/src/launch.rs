@@ -45,6 +45,24 @@ pub fn arguments(options: &LaunchOptions) -> Vec<String> {
     options.flags.iter().cloned().chain(language).chain(split_arguments(&options.extra)).collect()
 }
 
+/// What the game's own launcher adds whenever Epic starts the game.
+const EPIC_FIXED_FLAGS: [&str; 2] = ["-review", "-noRedScreens"];
+
+/// The arguments as one line for Epic's launch options. The Epic build only starts through Epic,
+/// so that is the one place arguments reach it from.
+pub fn epic_arguments(options: &LaunchOptions) -> String {
+    arguments(options)
+        .into_iter()
+        .filter(|argument| !EPIC_FIXED_FLAGS.iter().any(|fixed| fixed.eq_ignore_ascii_case(argument)))
+        .map(
+            |argument| {
+                if argument.contains(char::is_whitespace) { format!("\"{argument}\"") } else { argument }
+            },
+        )
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// How a launch was handed over.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Started {
@@ -122,6 +140,8 @@ mod tests {
             extra: "  -windowed \"-name=My Squad\" ".into(),
         };
         assert_eq!(arguments(&options), ["-review", "-log", "-language=FRA", "-windowed", "-name=My Squad"]);
+        assert_eq!(epic_arguments(&options), "-log -language=FRA -windowed \"-name=My Squad\"");
+        assert_eq!(epic_arguments(&LaunchOptions::default()), "");
     }
 
     #[test]

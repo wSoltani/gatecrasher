@@ -10,7 +10,7 @@ use crate::error::{Error, ErrorReport, Result};
 use crate::game::{
     self, Edition, Game, LaunchMethod, LaunchOptions, ModRoot, RootKind, Store, WriteMethod, default_mods_dir,
 };
-use crate::{library, modlist};
+use crate::{epic, library, modlist};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +49,12 @@ fn corrected_config_dir(game: &Game, my_games: &Path) -> Option<PathBuf> {
     let own = game.edition.user_config_dir(game.store, my_games);
     let shared = game.edition.user_config_dir(Store::Other, my_games);
     (own != shared && game.config_dir == shared && own.is_dir()).then_some(own)
+}
+
+/// What the user already has Epic pass to the game, so taking over its launch options loses nothing.
+fn epic_arguments(store: Store) -> Option<String> {
+    let settings = epic::settings_file().filter(|_| store == Store::Epic)?;
+    epic::launch_arguments(&settings)
 }
 
 impl App {
@@ -101,7 +107,13 @@ impl App {
                         .map(|folder| ModRoot { path: folder.clone(), kind: RootKind::Workshop }),
                 );
                 let config_dir = edition.user_config_dir(install.store, &game::my_games());
-                self.storage.add_game(install.store, *edition, &found.root, &config_dir, &roots)
+                let mut game =
+                    self.storage.add_game(install.store, *edition, &found.root, &config_dir, &roots)?;
+                if let Some(arguments) = epic_arguments(install.store) {
+                    game.launch_options.extra = arguments;
+                    self.storage.save_game(&game)?;
+                }
+                Ok(game)
             })
             .collect()
     }

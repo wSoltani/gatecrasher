@@ -425,6 +425,7 @@ export interface Commands {
   import_profile: { args: { gameId: number; file: string; addMissing: boolean }; reply: Profile };
   play_state: { args: { gameId: number }; reply: PlayState };
   launch: { args: { gameId: number }; reply: null };
+  launch_line_to_paste: { args: { gameId: number }; reply: string | null };
   dismiss_crash: { args: { gameId: number }; reply: null };
   storage_summary: { args: void; reply: StorageSummary };
   clean_archives: { args: void; reply: StorageSummary };
