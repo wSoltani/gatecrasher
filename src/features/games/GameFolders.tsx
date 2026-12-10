@@ -39,8 +39,8 @@ const ROOT_LABELS: Record<RootKind, string> = {
 
 function Missing({ children = "Missing" }: { children?: string }) {
   return (
-    <span className="flex items-center gap-1.5 text-13 text-warn-fg">
-      <Warning size={14} className="shrink-0" />
+    <span className="flex items-center gap-1.5 text-13 text-fg-2">
+      <Warning size={14} weight="fill" className="shrink-0 text-warn" />
       {children}
     </span>
   );

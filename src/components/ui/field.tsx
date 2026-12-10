@@ -16,7 +16,7 @@ const control =
 export function FieldError({ children }: { children: ReactNode }) {
   return (
     <div role="alert" className="mt-1 flex items-start gap-1.5 text-13 leading-[18px] text-danger">
-      <WarningCircle size={14} className="mt-0.5 shrink-0" />
+      <WarningCircle size={14} weight="fill" className="mt-0.5 shrink-0" />
       <span data-selectable>{children}</span>
     </div>
   );

@@ -44,6 +44,7 @@ const SWATCHES = [
   "bg-line-3",
   "bg-accent",
   "bg-accent-soft",
+  "bg-accent-selected",
   "bg-warn",
   "bg-warn-soft",
   "bg-danger",

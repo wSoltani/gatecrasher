@@ -35,10 +35,14 @@ function Note({
   action?: ReactNode;
   children: ReactNode;
 }) {
-  const tones = { muted: "text-fg-muted", warn: "text-warn-fg", accent: "text-accent" };
+  const tones = { muted: "text-fg-muted", warn: "text-warn", accent: "text-accent" };
   return (
     <div className="flex min-h-6 items-center gap-2 text-13 leading-[18px] text-fg-2">
-      <Glyph size={16} className={`shrink-0 ${tones[tone]}`} />
+      <Glyph
+        size={16}
+        weight={tone === "warn" ? "fill" : "regular"}
+        className={`shrink-0 ${tones[tone]}`}
+      />
       <span className="grow" data-selectable>
         {children}
       </span>

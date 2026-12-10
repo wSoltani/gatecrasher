@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Mono, Text } from "@/components/ui/text";
 import { FixButtons } from "@/features/checks/FixButtons";
 import { rowProblem } from "@/lib/copy";
-import { cn } from "@/lib/cn";
 import type { Finding, Mod } from "@/lib/types";
 
 import { type Related, relationsOf } from "./relations";
@@ -46,13 +45,8 @@ function ModLink({ mod, name }: { mod: Mod | null; name: string }) {
 
 function State({ warn, children }: { warn?: boolean; children: string }) {
   return (
-    <span
-      className={cn(
-        "flex shrink-0 items-center gap-1.5 text-13",
-        warn ? "text-warn-fg" : "text-fg-2",
-      )}
-    >
-      {warn && <Warning size={14} className="shrink-0" />}
+    <span className="flex shrink-0 items-center gap-1.5 text-13 text-fg-2">
+      {warn && <Warning size={14} weight="fill" className="shrink-0 text-warn" />}
       {children}
     </span>
   );

@@ -49,8 +49,8 @@ export function Conflicts({ mod, mods, paused }: { mod: Mod; mods: Mod[]; paused
             <span className="text-13 text-fg-muted">No other mod replaces it</span>
           ) : (
             <>
-              <span className="flex items-center gap-1.5 text-13 text-warn-fg">
-                <Warning size={14} className="shrink-0" />
+              <span className="flex items-center gap-1.5 text-13 text-fg-2">
+                <Warning size={14} weight="fill" className="shrink-0 text-warn" />
                 Also replaced by
               </span>
               {clash.others.map((other) => (
