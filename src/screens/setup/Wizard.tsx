@@ -1,6 +1,7 @@
 import { ArrowLeft } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 
+import bannerUrl from "@/assets/gatecrasher-banner.jpg";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
@@ -30,6 +31,14 @@ export function Wizard({
     <div className="flex h-full flex-col overflow-hidden bg-canvas">
       <div className="flex min-h-0 grow justify-center overflow-y-auto px-6 pt-12 pb-6">
         <div className="flex h-fit w-[680px] flex-col gap-7">
+          {step === 0 && (
+            <img
+              src={bannerUrl}
+              alt=""
+              draggable={false}
+              className="block h-[226px] w-full rounded-lg object-cover"
+            />
+          )}
           {step > 0 && (
             <div className="flex flex-col gap-2">
               <span className="text-13 font-medium text-fg-muted">
