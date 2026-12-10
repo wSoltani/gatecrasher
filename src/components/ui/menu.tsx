@@ -15,6 +15,7 @@ interface MenuProps {
   children: ReactNode;
   width?: number;
   align?: "start" | "center" | "end";
+  alignOffset?: number;
   side?: "top" | "bottom" | "left" | "right";
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -25,6 +26,7 @@ export function Menu({
   children,
   width = 240,
   align = "start",
+  alignOffset,
   side = "bottom",
   open,
   onOpenChange,
@@ -36,7 +38,13 @@ export function Menu({
     >
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
-        <BaseMenu.Positioner align={align} side={side} sideOffset={6} className="z-50">
+        <BaseMenu.Positioner
+          align={align}
+          alignOffset={alignOffset}
+          side={side}
+          sideOffset={6}
+          className="z-50"
+        >
           <BaseMenu.Popup style={{ width }} className={cn(popupSurface, "flex flex-col")}>
             {children}
           </BaseMenu.Popup>
