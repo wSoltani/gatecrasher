@@ -357,6 +357,8 @@ const state: State = {
     activeGame: firstRun ? null : 1,
     turnOnAfterInstall: true,
     keepArchives: true,
+    sendUsageData: true,
+    usageDataShown: scenario !== "usage-notice",
   },
   games: firstRun
     ? []
@@ -796,6 +798,16 @@ const handlers: Handlers = {
     state.settings = { ...settings };
     return null;
   },
+  usage_report: () => ({
+    installId: "5d0c4f1e9a3b47c2b86e0f7a2d914c63",
+    appVersion: __APP_VERSION__,
+    games: state.games.map((each) => ({
+      store: each.store,
+      edition: each.edition,
+      mods: (state.mods.get(each.id)?.length ?? 0) < 50 ? "20-49" : "50-99",
+    })),
+  }),
+  report_usage: () => null,
   detect_installs: async () => {
     await wait(900);
     return [
@@ -894,6 +906,7 @@ const handlers: Handlers = {
       }
     }
     state.settings.setupDone = true;
+    state.settings.usageDataShown = true;
     state.settings.activeGame ??=
       state.games.find((each) => each.edition === "wotc")?.id ?? state.games[0]?.id ?? null;
     return { ...state.settings };

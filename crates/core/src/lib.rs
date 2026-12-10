@@ -18,6 +18,7 @@ pub mod storage;
 pub mod text;
 pub mod texture_cache;
 pub mod upk;
+pub mod usage;
 pub mod workshop;
 
 pub use app::App;

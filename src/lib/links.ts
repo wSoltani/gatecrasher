@@ -4,6 +4,7 @@ import type { Edition } from "./types";
 export const REPO_URL = "https://github.com/wSoltani/gatecrasher";
 export const ISSUES_URL = `${REPO_URL}/issues/new`;
 export const LICENCE_URL = `${REPO_URL}/blob/main/LICENSE`;
+export const PRIVACY_URL = "https://gatecrasher.wsoltani.com/terms";
 export const NEXUS_URL = "https://www.nexusmods.com/xcom2";
 export const WORKSHOP_URL = "https://steamcommunity.com/app/268500/workshop/";
 

@@ -324,3 +324,15 @@ export function errorText(report: ErrorReport): string {
       return `Something went wrong: ${report.message}`;
   }
 }
+
+export const USAGE = {
+  notice:
+    "Gatecrasher now sends usage data, once a day at most: a random install ID, its version, your store and game, and a range for how many mods you have. Nothing is sent until you choose.",
+  summary:
+    "Once a day at most, Gatecrasher sends a random install ID, its version, your store and game, and a range for how many mods you have. Never mod names, file paths or account names.",
+  sent: "A random install ID, the app version, each game’s store and edition, and a range for how many mods it has",
+  notSent:
+    "Mod names, file paths, account names or anything you type. Your IP address isn’t stored.",
+  when: "At most once a day, when Gatecrasher starts",
+  turningOff: "Sends one last report saying it was turned off, and nothing after that",
+};

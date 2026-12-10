@@ -9,6 +9,7 @@ mod mods;
 mod play;
 mod profiles;
 mod textures;
+mod usage;
 
 use std::collections::HashMap;
 use std::fs;
@@ -29,6 +30,7 @@ use crate::error::{Error, Result};
 use crate::game::{self, Game, Store};
 use crate::library::SizeCache;
 use crate::storage::{Change, Settings, Storage, Undo, now};
+use crate::usage::Sender;
 use crate::{launch, launcher_list, modlist};
 
 /// News the interface hears about without asking.
@@ -135,17 +137,22 @@ pub struct App {
     needs: get::NeedsReader,
     textures: textures::Looks,
     http: OnceLock<reqwest::blocking::Client>,
+    /// Sends a usage message; `None` posts it to Gatecrasher's server.
+    send_usage: Option<Sender>,
+    /// Held while a usage message is decided on and sent, so none goes out twice.
+    reporting: Mutex<()>,
 }
 
 impl App {
     pub fn open(data_dir: &Path, emit: impl Fn(Event) + Send + Sync + 'static) -> Result<Arc<Self>> {
-        Self::open_with(data_dir, launcher_list::file(), Some(crate::workshop::required_items), emit)
+        Self::open_with(data_dir, launcher_list::file(), Some(crate::workshop::required_items), None, emit)
     }
 
     fn open_with(
         data_dir: &Path,
         launcher_list: Option<PathBuf>,
         read_page: Option<get::ReadPage>,
+        send_usage: Option<Sender>,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Arc<Self>> {
         let dirs = DataDirs { root: data_dir.to_owned() };
@@ -169,8 +176,11 @@ impl App {
             needs: get::NeedsReader::new(read_page),
             textures: textures::Looks::default(),
             http: OnceLock::new(),
+            send_usage,
+            reporting: Mutex::default(),
         });
         app.correct_config_dirs(&game::my_games())?;
+        app.usage_state()?;
         Ok(app)
     }
 
@@ -271,11 +281,16 @@ pub(crate) mod testing {
     use super::*;
     use crate::game::{Edition, RootKind, Store};
     use crate::library::fixtures::FakeGame;
+    use crate::usage::Message;
 
     pub struct Bench {
         pub fake: FakeGame,
         pub app: Arc<App>,
         pub game: Game,
+        /// The usage messages the app has sent.
+        pub sent: Arc<Mutex<Vec<Message>>>,
+        /// Makes sending a usage message fail, as without a connection.
+        pub offline: Arc<AtomicBool>,
     }
 
     impl Bench {
@@ -303,7 +318,19 @@ pub(crate) mod testing {
             let edition = fake.game.edition;
             let launcher_list = fake.folder.path().join("launcher").join("mod_data.xml");
             let data = fake.folder.path().join("data");
-            let app = App::open_with(&data, Some(launcher_list), read_page, |_| {}).unwrap();
+            let sent = Arc::<Mutex<Vec<Message>>>::default();
+            let offline = Arc::new(AtomicBool::new(false));
+            let send: Sender = {
+                let (sent, offline) = (Arc::clone(&sent), Arc::clone(&offline));
+                Box::new(move |message| {
+                    if offline.load(Ordering::Relaxed) {
+                        return Err(Error::Network("offline".into()));
+                    }
+                    sent.lock().unwrap().push(message.clone());
+                    Ok(())
+                })
+            };
+            let app = App::open_with(&data, Some(launcher_list), read_page, Some(send), |_| {}).unwrap();
             let game = app
                 .storage
                 .add_game(
@@ -315,7 +342,7 @@ pub(crate) mod testing {
                 )
                 .unwrap();
             assert_eq!(game.mod_roots[0].kind, RootKind::Default);
-            Self { fake, app, game }
+            Self { fake, app, game, sent, offline }
         }
 
         pub fn library(&self) -> Library {

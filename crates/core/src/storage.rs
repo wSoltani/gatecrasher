@@ -138,6 +138,9 @@ pub struct Settings {
     pub active_game: Option<i64>,
     pub turn_on_after_install: bool,
     pub keep_archives: bool,
+    pub send_usage_data: bool,
+    /// Whether the person has been shown what a usage report holds; nothing is sent before.
+    pub usage_data_shown: bool,
 }
 
 impl Default for Settings {
@@ -151,8 +154,21 @@ impl Default for Settings {
             active_game: None,
             turn_on_after_install: true,
             keep_archives: true,
+            send_usage_data: true,
+            usage_data_shown: false,
         }
     }
+}
+
+/// What Gatecrasher remembers about the usage reports it has sent.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UsageState {
+    /// Random, made once on this PC; empty until then.
+    pub install_id: String,
+    /// The day of the last report, counted from 1970 in UTC.
+    pub reported_on: Option<i64>,
+    pub turned_off_sent: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -413,6 +429,20 @@ impl Storage {
             "INSERT OR REPLACE INTO settings (key, value) VALUES ('settings', ?1)",
             [json(settings)],
         )?;
+        Ok(())
+    }
+
+    pub fn usage(&self) -> Result<UsageState> {
+        let stored: Option<String> = self
+            .db()
+            .query_row("SELECT value FROM settings WHERE key = 'usage'", [], |row| row.get(0))
+            .optional()?;
+        Ok(stored.map(|stored| from_json(&stored)).unwrap_or_default())
+    }
+
+    pub fn save_usage(&self, usage: &UsageState) -> Result<()> {
+        self.db()
+            .execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('usage', ?1)", [json(usage)])?;
         Ok(())
     }
 
