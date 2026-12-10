@@ -1,4 +1,4 @@
-<img src="docs/gatecrasher-logo.png" alt="Gatecrasher logo" width="160" />
+<img src="docs/gatecrasher-banner.jpg" alt="Gatecrasher, a mod manager for XCOM 2 and War of the Chosen" width="100%" />
 
 # Gatecrasher
 
@@ -21,7 +21,9 @@ players have, and it works for Steam copies too.
 - Gets Workshop mods without Steam. You paste a Workshop link, Gatecrasher asks GGNetwork for a
   download link and opens it in your browser, and you drop the downloaded zip on the window.
 - Opens Nexus Mods in your browser. You download there and drop the file on the window.
-- Downloads the Community Highlander from its GitHub releases.
+- Downloads the Community Highlander from its GitHub releases, and patches it for the Epic
+  version of War of the Chosen, which can't load it otherwise. The patch is made from your own
+  game files.
 - Checks for missing required mods, mods for the wrong game, duplicates, class override clashes
   and run order cycles, and offers a fix where there is one.
 - Saves sets of mods as profiles, and exports and imports them as files.
