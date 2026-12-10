@@ -1,29 +1,55 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use super::{App, Outcome};
-use crate::archive;
+use super::{App, Event, InstallStep, Outcome};
+use crate::archive::{self, Progress};
 use crate::error::{Error, Result};
 use crate::game::{Edition, Game, RootKind};
-use crate::install::{Candidate, copy_folder, find_mods, free_path, leading_id, move_folder};
+use crate::install::{
+    Candidate, below, copy_file, copy_folder, find_mods, free_path, leading_id, move_folder,
+};
 use crate::library::{self, highlander};
-use crate::modinfo::ModInfo;
-use crate::modlist;
+use crate::modinfo::{self, ModInfo};
 use crate::storage::{Change, Source, Undo, now};
+use crate::{launch, modlist};
+
+/// The folder beside a game's mods where an install unpacks, so the finished mod moves into
+/// place at once and a stopped install leaves the game as it was.
+pub(super) const STAGING: &str = ".gatecrasher-staging";
 
 /// An archive or folder that was looked into and waits for the person's answer.
 pub(super) struct Plan {
     source: PathBuf,
-    staging: Option<PathBuf>,
+    /// The files that describe an archive's mods, unpacked on their own.
+    peeked: Option<PathBuf>,
     candidates: Vec<Candidate>,
+    stop: Arc<AtomicBool>,
+    running: AtomicBool,
+}
+
+impl Plan {
+    /// Where a mod sits inside the archive or folder.
+    fn inside<'plan>(&'plan self, candidate: &'plan Candidate) -> &'plan Path {
+        let root = self.peeked.as_deref().unwrap_or(&self.source);
+        candidate.folder.strip_prefix(root).unwrap_or(&candidate.folder)
+    }
+}
+
+/// A mod on its way into a game.
+struct Arriving<'plan> {
+    candidate: &'plan Candidate,
+    target: Game,
+    staged: PathBuf,
 }
 
 /// The mods of one install that go into the same game.
 struct Batch<'plan> {
-    candidates: Vec<&'plan Candidate>,
+    arriving: Vec<&'plan Arriving<'plan>>,
     /// Recycle entries of the copies this install replaced.
     replaced: Vec<i64>,
     /// The mods that were on before the install touched anything.
@@ -32,8 +58,16 @@ struct Batch<'plan> {
 
 impl Batch<'_> {
     fn new(enabled: Vec<String>) -> Self {
-        Self { candidates: Vec::new(), replaced: Vec::new(), enabled }
+        Self { arriving: Vec::new(), replaced: Vec::new(), enabled }
     }
+}
+
+/// Whether a file in an archive is needed to say what a mod is and what it requires.
+fn describes_a_mod(file: &Path) -> bool {
+    let named = |path: Option<&Path>, name: &str| {
+        path.and_then(Path::file_name).is_some_and(|found| found.eq_ignore_ascii_case(name))
+    };
+    modinfo::is_descriptor(file) || (named(Some(file), "XComGame.ini") && named(file.parent(), "Config"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -87,20 +121,14 @@ impl App {
     pub fn inspect_install(&self, game_id: i64, source: &Path) -> Result<InstallPlan> {
         let game = self.storage.game(game_id)?;
         let token = self.unique_name("install");
-        let staging = if source.is_dir() {
-            None
-        } else {
-            let staging = self.dirs.staging().join(&token);
-            if let Err(error) = archive::extract(source, &staging) {
-                let _ = fs::remove_dir_all(&staging);
-                return Err(error);
-            }
-            Some(staging)
+        let peeked = (!source.is_dir()).then(|| self.dirs.staging().join(&token));
+        let candidates = match &peeked {
+            Some(folder) => peek(source, folder).inspect_err(|_| drop(fs::remove_dir_all(folder)))?,
+            None => find_mods(source),
         };
-        let candidates = find_mods(staging.as_deref().unwrap_or(source));
         if candidates.is_empty() {
-            if let Some(staging) = &staging {
-                let _ = fs::remove_dir_all(staging);
+            if let Some(folder) = &peeked {
+                let _ = fs::remove_dir_all(folder);
             }
             return Err(Error::NoMod);
         }
@@ -138,7 +166,7 @@ impl App {
                     requires_xpack: info.requires_xpack,
                     workshop_id: candidate.workshop_id(),
                     archive_folder: Some(candidate.folder_name())
-                        .filter(|name| staging.is_some() && *name != info.dlc_name && *name != token),
+                        .filter(|name| peeked.is_some() && *name != info.dlc_name && *name != token),
                     installed: installed
                         .iter()
                         .find(|known| known.dlc_name.eq_ignore_ascii_case(&info.dlc_name))
@@ -148,42 +176,71 @@ impl App {
                 }
             })
             .collect();
-        let plan = InstallPlan {
+        let planned = InstallPlan {
             source_name: source.file_name().unwrap_or_default().to_string_lossy().into_owned(),
             token: token.clone(),
             mods,
         };
-        self.plans
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(token, Plan { source: source.to_owned(), staging, candidates });
-        Ok(plan)
+        let plan = Plan {
+            source: source.to_owned(),
+            peeked,
+            candidates,
+            stop: Arc::default(),
+            running: AtomicBool::new(false),
+        };
+        self.plans().insert(token, Arc::new(plan));
+        Ok(planned)
     }
 
+    fn plans(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<Plan>>> {
+        self.plans.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn forget(&self, token: &str) {
+        let plan = self.plans().remove(token);
+        if let Some(peeked) = plan.as_ref().and_then(|plan| plan.peeked.as_ref()) {
+            let _ = fs::remove_dir_all(peeked);
+        }
+    }
+
+    /// Drops a plan that was never installed, or stops the install that is unpacking it.
     pub fn cancel_install(&self, token: &str) {
-        let plan = self.plans.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(token);
-        if let Some(staging) = plan.and_then(|plan| plan.staging) {
-            let _ = fs::remove_dir_all(staging);
+        let running = self.plans().get(token).map(|plan| {
+            plan.stop.store(true, Ordering::Relaxed);
+            plan.running.load(Ordering::Relaxed)
+        });
+        if running == Some(false) {
+            self.forget(token);
         }
     }
 
     pub fn install(&self, game_id: i64, request: &InstallRequest) -> Result<Outcome> {
-        let _writing = self.exclusive()?;
         let plan = self
-            .plans
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(&request.token)
+            .plans()
+            .get(&request.token)
+            .filter(|plan| !plan.running.swap(true, Ordering::Relaxed))
+            .cloned()
             .ok_or_else(|| Error::NotFound("That install".into()))?;
-        let outcome = self.run_install(game_id, request, &plan);
-        if let Some(staging) = &plan.staging {
-            let _ = fs::remove_dir_all(staging);
-        }
+        let outcome = self.arriving(game_id, request, &plan).and_then(|arriving| {
+            let outcome = self.run_install(game_id, request, &plan, &arriving);
+            for token_folder in arriving.iter().filter_map(|each| each.staged.parent()) {
+                let _ = fs::remove_dir_all(token_folder);
+                let _ = token_folder.parent().map(fs::remove_dir);
+            }
+            outcome
+        });
+        self.forget(&request.token);
         outcome
     }
 
-    fn run_install(&self, game_id: i64, request: &InstallRequest, plan: &Plan) -> Result<Outcome> {
-        let mut batches: HashMap<i64, Batch> = HashMap::new();
+    /// The chosen mods and where each one is unpacked before it moves into its game.
+    fn arriving<'plan>(
+        &self,
+        game_id: i64,
+        request: &InstallRequest,
+        plan: &'plan Plan,
+    ) -> Result<Vec<Arriving<'plan>>> {
+        let mut arriving = Vec::new();
         for choice in &request.mods {
             let candidate = plan
                 .candidates
@@ -191,31 +248,90 @@ impl App {
                 .find(|candidate| candidate.info.dlc_name.eq_ignore_ascii_case(&choice.dlc_name));
             let Some(candidate) = candidate else { continue };
             let target = self.storage.game(choice.game_id.unwrap_or(game_id))?;
-            let copies = installed_copies(&target, &candidate.info.dlc_name);
-            if !copies.is_empty() && !choice.replace {
+            if !choice.replace && !installed_copies(&target, &candidate.info.dlc_name).is_empty() {
                 continue;
             }
-            let replaceable: Vec<_> =
-                copies.into_iter().filter(|(_, _, kind)| *kind != RootKind::Workshop).collect();
-            let (replaced, enabled) = self.recycle(&target, &replaceable)?;
-            let batch = batches.entry(target.id).or_insert_with(|| Batch::new(enabled));
+            let staged =
+                target.install_root().join(STAGING).join(&request.token).join(arriving.len().to_string());
+            arriving.push(Arriving { candidate, target, staged });
+        }
+        Ok(arriving)
+    }
+
+    /// Counts one step of an install and tells the interface about it.
+    fn step(&self, token: &str, plan: &Plan, step: InstallStep, total: u64) -> Arc<Progress> {
+        let (app, token) = (self.me.clone(), token.to_owned());
+        let tell = move |done: u64| {
+            if let Some(app) = app.upgrade() {
+                (app.emit)(Event::Install { token: token.clone(), step, done, total });
+            }
+        };
+        tell(0);
+        Progress::new(total, Arc::clone(&plan.stop), tell)
+    }
+
+    /// Unpacks the chosen mods beside their games. Nothing the game reads has changed when
+    /// this stops or fails.
+    fn stage(
+        &self,
+        request: &InstallRequest,
+        plan: &Plan,
+        arriving: &[Arriving],
+    ) -> Result<Option<(PathBuf, u64)>> {
+        let total = arriving.iter().map(|each| each.candidate.size).sum();
+        let kept = if plan.peeked.is_some() {
+            let progress = self.step(&request.token, plan, InstallStep::Unpacking, total);
+            let place = |file: &Path| {
+                arriving.iter().find_map(|each| {
+                    below(file, plan.inside(each.candidate)).map(|rest| each.staged.join(rest))
+                })
+            };
+            archive::unpack(&plan.source, &place, &progress)?;
+            request.keep_archive.then(|| self.keep_archive(&request.token, plan)).transpose()?
+        } else {
+            let progress = self.step(&request.token, plan, InstallStep::Copying, total);
+            for each in arriving {
+                copy_folder(&each.candidate.folder, &each.staged, &progress)?;
+            }
+            None
+        };
+        self.step(&request.token, plan, InstallStep::Finishing, 0);
+        Ok(kept)
+    }
+
+    fn run_install(
+        &self,
+        game_id: i64,
+        request: &InstallRequest,
+        plan: &Plan,
+        arriving: &[Arriving],
+    ) -> Result<Outcome> {
+        if launch::is_running() {
+            return Err(Error::GameRunning);
+        }
+        let archive = self.stage(request, plan, arriving)?;
+        let _writing = self.exclusive()?;
+
+        let mut batches: HashMap<i64, Batch> = HashMap::new();
+        for each in arriving {
+            let replaceable: Vec<_> = installed_copies(&each.target, &each.candidate.info.dlc_name)
+                .into_iter()
+                .filter(|(_, _, kind)| *kind != RootKind::Workshop)
+                .collect();
+            let (replaced, enabled) = self.recycle(&each.target, &replaceable)?;
+            let batch = batches.entry(each.target.id).or_insert_with(|| Batch::new(enabled));
             batch.replaced.extend(replaced);
-            batch.candidates.push(candidate);
+            batch.arriving.push(each);
         }
 
-        let archive = (request.keep_archive && plan.staging.is_some())
-            .then(|| self.keep_archive(&plan.source))
-            .transpose()?;
         let mut activity = None;
         for (target_id, batch) in batches {
             let target = self.storage.game(target_id)?;
             let mut folders = Vec::new();
-            for candidate in &batch.candidates {
+            for each in &batch.arriving {
+                let candidate = each.candidate;
                 let folder = free_path(&target.install_root().join(&candidate.info.dlc_name));
-                match &plan.staging {
-                    Some(_) => move_folder(&candidate.folder, &folder)?,
-                    None => copy_folder(&candidate.folder, &folder)?,
-                }
+                move_folder(&each.staged, &folder)?;
                 folders.push(folder);
                 let workshop_id = candidate.workshop_id();
                 let source = match request.source {
@@ -242,8 +358,8 @@ impl App {
 
             let mut names = batch.enabled.clone();
             if request.turn_on {
-                for candidate in &batch.candidates {
-                    let name = &candidate.info.dlc_name;
+                for each in &batch.arriving {
+                    let name = &each.candidate.info.dlc_name;
                     if !names.iter().any(|known| known.eq_ignore_ascii_case(name)) {
                         names.push(name.clone());
                     }
@@ -254,7 +370,7 @@ impl App {
             } else {
                 self.write_enabled(&target, &names)?
             };
-            let mods = batch.candidates.iter().map(|candidate| candidate.info.title.clone()).collect();
+            let mods = batch.arriving.iter().map(|each| each.candidate.info.title.clone()).collect();
             let undo = Undo::Install { folders, replaced: batch.replaced, mods: batch.enabled };
             let id = self.log(&target, Change::Installed { mods }, Some(undo), backup)?;
             if target_id == game_id || activity.is_none() {
@@ -270,18 +386,19 @@ impl App {
 
         let mut settings = self.storage.settings()?;
         settings.turn_on_after_install = request.turn_on;
-        if plan.staging.is_some() {
+        if plan.peeked.is_some() {
             settings.keep_archives = request.keep_archive;
         }
         self.storage.save_settings(&settings)?;
         Ok(Outcome { library: self.library(game_id, false)?, activity_id: activity })
     }
 
-    fn keep_archive(&self, source: &Path) -> Result<(PathBuf, u64)> {
-        let name = source.file_name().unwrap_or_default().to_string_lossy();
+    fn keep_archive(&self, token: &str, plan: &Plan) -> Result<(PathBuf, u64)> {
+        let name = plan.source.file_name().unwrap_or_default().to_string_lossy();
         let stored = self.dirs.archives().join(self.unique_name(&name));
-        fs::create_dir_all(self.dirs.archives()).map_err(Error::io("create", self.dirs.archives()))?;
-        let size = fs::copy(source, &stored).map_err(Error::io("keep", source))?;
+        let size = fs::metadata(&plan.source).map_err(Error::io("read", &plan.source))?.len();
+        let progress = self.step(token, plan, InstallStep::KeepingArchive, size);
+        copy_file(&plan.source, &stored, &progress).inspect_err(|_| drop(fs::remove_file(&stored)))?;
         Ok((stored, size))
     }
 
@@ -298,6 +415,21 @@ impl App {
             .map(|archive| archive.stored)
             .ok_or_else(|| Error::NotFound("The archive this mod was installed from".into()))
     }
+}
+
+/// Unpacks the files that describe an archive's mods and finds the mods, sized from the
+/// archive's own list.
+fn peek(source: &Path, folder: &Path) -> Result<Vec<Candidate>> {
+    let files = archive::files(source)?;
+    let place = |file: &Path| describes_a_mod(file).then(|| folder.join(file));
+    archive::unpack(source, &place, &Progress::silent())?;
+    let mut candidates = find_mods(folder);
+    for candidate in &mut candidates {
+        let inside = candidate.folder.strip_prefix(folder).unwrap_or(Path::new(""));
+        candidate.size =
+            files.iter().filter(|file| below(&file.path, inside).is_some()).map(|file| file.size).sum();
+    }
+    Ok(candidates)
 }
 
 fn installed_copies(game: &Game, dlc_name: &str) -> Vec<(PathBuf, ModInfo, RootKind)> {
@@ -332,7 +464,7 @@ fn needs_of(folder: &Path, edition: Edition) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::app::testing::Bench;
-    use crate::archive::tests::zip_of;
+    use crate::archive::tests::{rar_of, seven_zip_of, zip_of};
     use crate::library::WOTC_HIGHLANDER;
 
     fn request(plan: &InstallPlan, turn_on: bool) -> InstallRequest {
@@ -410,6 +542,58 @@ mod tests {
         assert!(bench.app.storage.waiting().unwrap().is_empty());
         assert!(!bench.app.dirs.staging().join(&plan.token).exists());
         assert!(bench.app.kept_archive(bench.game.id, WOTC_HIGHLANDER).unwrap().is_file());
+    }
+
+    #[test]
+    fn an_archive_is_opened_without_unpacking_it_and_unpacked_once_beside_the_mods() {
+        let files = [
+            ("Pack/Big/Big.XComMod", "[mod]\nTitle=Big\n"),
+            ("Pack/Big/Config/XComGame.ini", "[Big]\n"),
+            ("Pack/Big/Content/Big.upk", "a package nobody reads before the install"),
+            ("Pack/readme.txt", "not part of the mod"),
+        ];
+        for build in [zip_of, seven_zip_of, rar_of] {
+            let bench = Bench::new(Edition::Wotc);
+            let archive = build(bench.fake.folder.path(), &files);
+
+            let plan = bench.app.inspect_install(bench.game.id, &archive).unwrap();
+            let peeked = bench.app.dirs.staging().join(&plan.token).join("Pack/Big");
+            assert!(peeked.join("Big.XComMod").is_file() && peeked.join("Config/XComGame.ini").is_file());
+            assert!(!peeked.join("Content").exists());
+            let size: usize = files[..3].iter().map(|(_, text)| text.len()).sum();
+            assert_eq!(plan.mods[0].size, size as u64);
+
+            bench.app.install(bench.game.id, &request(&plan, true)).unwrap();
+            let mods = bench.game.default_mods_dir();
+            for (name, text) in &files[..3] {
+                let installed = mods.join(name.strip_prefix("Pack/").unwrap());
+                assert_eq!(fs::read_to_string(installed).unwrap(), *text, "{}", archive.display());
+            }
+            assert!(!mods.join("readme.txt").exists() && !mods.join(STAGING).exists());
+            assert!(!bench.app.dirs.staging().join(&plan.token).exists());
+        }
+    }
+
+    #[test]
+    fn a_stopped_install_leaves_the_game_as_it_was() {
+        let bench = Bench::new(Edition::Wotc);
+        let old = bench.fake.add_mod("Squad", "Title=Old Squad");
+        let zip = zip_of(bench.fake.folder.path(), &[("Squad/Squad.XComMod", "[mod]\nTitle=New Squad\n")]);
+
+        let plan = bench.app.inspect_install(bench.game.id, &zip).unwrap();
+        bench.app.plans()[&plan.token].stop.store(true, Ordering::Relaxed);
+        let stopped = bench.app.install(bench.game.id, &request(&plan, true));
+        assert!(matches!(stopped, Err(Error::Cancelled)));
+        assert_eq!(bench.library().mods[0].title, "Old Squad");
+        assert!(old.is_dir() && bench.app.storage.recycled().unwrap().is_empty());
+        assert!(bench.app.kept_archive(bench.game.id, "Squad").is_err());
+        assert!(!bench.game.default_mods_dir().join(STAGING).exists());
+        assert!(bench.app.plans().is_empty());
+
+        let plan = bench.app.inspect_install(bench.game.id, &zip).unwrap();
+        bench.app.cancel_install(&plan.token);
+        assert!(!bench.app.dirs.staging().join(&plan.token).exists());
+        assert!(matches!(bench.app.install(bench.game.id, &request(&plan, true)), Err(Error::NotFound(_))));
     }
 
     #[test]

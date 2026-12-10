@@ -27,5 +27,8 @@ thiserror.workspace = true
 walkdir = "2"
 zip = { version = "9", default-features = false, features = ["deflate", "deflate64", "bzip2", "lzma", "zstd"] }
 
+[dev-dependencies]
+rars = { version = "0.13", default-features = false, features = ["write"] }
+
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"

@@ -42,6 +42,7 @@ export function useCoreEvents() {
         void client.invalidateQueries({ queryKey: libraryKey(event.gameId) });
         return;
       }
+      if (event.type !== "download") return;
       trackDownload(event);
       if (event.state.status === "done") {
         openInstall({ path: event.state.path, origin: "gitHub", version: event.state.version });

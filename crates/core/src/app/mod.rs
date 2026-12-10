@@ -39,8 +39,21 @@ pub enum Event {
     /// Something about a game's mods changed without the interface asking.
     #[serde(rename_all = "camelCase")]
     Library { game_id: i64 },
+    /// How far one step of an install has got.
+    #[serde(rename_all = "camelCase")]
+    Install { token: String, step: InstallStep, done: u64, total: u64 },
     #[serde(rename_all = "camelCase")]
     Download { id: u64, name: String, received: u64, total: Option<u64>, state: DownloadState },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InstallStep {
+    Unpacking,
+    Copying,
+    KeepingArchive,
+    /// The files are beside the game's mods; from here on the install can't be stopped.
+    Finishing,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -109,7 +122,7 @@ pub struct App {
     /// Held by every operation that changes game files, so two never interleave.
     writes: Mutex<()>,
     sizes: SizeCache,
-    plans: Mutex<HashMap<String, install::Plan>>,
+    plans: Mutex<HashMap<String, Arc<install::Plan>>>,
     downloads: Mutex<HashMap<u64, Arc<AtomicBool>>>,
     counter: AtomicU64,
     watching: AtomicBool,
@@ -131,6 +144,9 @@ impl App {
         let dirs = DataDirs { root: data_dir.to_owned() };
         let storage = Storage::open(&dirs.database())?;
         let _ = fs::remove_dir_all(dirs.staging());
+        for game in storage.games().unwrap_or_default() {
+            let _ = fs::remove_dir_all(game.install_root().join(install::STAGING));
+        }
         let app = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             storage,
