@@ -21,6 +21,8 @@ pub enum Check {
     AlienHunters,
     /// A mod's cooked packages expect the game's textures where the Steam version keeps them.
     SteamTextures,
+    /// Some of a mod's cooked packages could not be read, so their textures were not checked.
+    UnreadPackages,
     MissingRequired,
     Incompatible,
     WrongGame,
@@ -256,6 +258,13 @@ impl<'a> Context<'a> {
                 Finding::new(Check::SteamTextures, &[&found.dlc_name], vec![ModRef::from(*found)]);
             finding.fixes = vec![Fix::PatchTextures { key: found.key.clone(), title: found.title.clone() }];
             findings.push(finding);
+        }
+        for found in self.on.iter().filter(|found| !found.unread_packages.is_empty()) {
+            findings.push(Finding::new(
+                Check::UnreadPackages,
+                &[&found.dlc_name],
+                vec![ModRef::from(*found)],
+            ));
         }
     }
 

@@ -12,7 +12,13 @@ pub struct Object {
     pub outer: i32,
     pub name: i32,
     pub number: i32,
+    pub flags: u64,
     pub data: Vec<u8>,
+}
+
+impl Object {
+    pub const PLAIN: u64 = 0x0F00_0000_0000_0004;
+    pub const CLASS_DEFAULT: u64 = 0x0007_0004_0000_0200;
 }
 
 /// A package with one generation and no dependencies.
@@ -79,7 +85,7 @@ impl Draft {
             for value in [object.class, 0, object.outer, object.name, object.number, 0] {
                 int(&mut out, value);
             }
-            out.extend(0x0F00_0000_0000_0004u64.to_le_bytes());
+            out.extend(object.flags.to_le_bytes());
             int(&mut out, object.data.len() as i32);
             int(&mut out, offset as i32);
             out.extend([0; 28]);

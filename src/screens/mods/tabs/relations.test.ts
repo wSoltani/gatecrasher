@@ -29,6 +29,8 @@ function mod(dlcName: string, patch: Partial<Mod> = {}): Mod {
     declarations: [],
     needs: null,
     misplacedTextures: 0,
+    readPackages: 0,
+    unreadPackages: [],
     overrides: [],
     error: null,
     ...patch,

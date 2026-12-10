@@ -98,6 +98,11 @@ pub struct Mod {
     /// How many texture mips the mod's cooked packages expect at another place than this game
     /// keeps them.
     pub misplaced_textures: u32,
+    /// The mod's cooked packages that were read in full when its textures were looked at.
+    pub read_packages: u32,
+    /// The mod's cooked packages that could not be read in full, so nothing is known about
+    /// their textures. Paths in the mod's folder.
+    pub unread_packages: Vec<String>,
     pub overrides: Vec<ClassOverride>,
     /// Set when the folder couldn't be read; the row says so and the rest of the list still loads.
     pub error: Option<String>,
@@ -185,6 +190,7 @@ fn read(
         }
     };
     let known = meta.get(&info.dlc_name.to_lowercase()).cloned().unwrap_or_default();
+    let textures = known.textures.clone().unwrap_or_default();
     let config = folder.join("Config");
     let game_ini = read_ini(&config, "XComGame.ini");
     let declarations = game_ini.as_ref().map(declarations).unwrap_or_default();
@@ -214,7 +220,9 @@ fn read(
         requires_xpack: info.requires_xpack,
         broken: known.broken,
         needs: known.needs,
-        misplaced_textures: known.textures.map_or(0, |checked| checked.misplaced),
+        misplaced_textures: textures.misplaced,
+        read_packages: textures.read,
+        unread_packages: textures.unread,
         has_archive: false,
         workshop_id,
         source,
