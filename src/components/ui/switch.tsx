@@ -22,8 +22,8 @@ export function Switch({ checked, onCheckedChange, label, disabled, className }:
         className,
       )}
     >
-      <span className="relative block h-5 w-9 rounded-full bg-switch-off group-data-[checked]:bg-accent">
-        <BaseSwitch.Thumb className="absolute top-0.5 left-0.5 block size-4 rounded-full bg-knob-off data-[checked]:left-4.5 data-[checked]:bg-on-accent" />
+      <span className="relative block h-5 w-9 rounded-full bg-switch-off transition-colors duration-[120ms] ease-out group-data-[checked]:bg-accent motion-reduce:transition-none">
+        <BaseSwitch.Thumb className="absolute top-0.5 left-0.5 block size-4 rounded-full bg-knob-off transition-[translate,background-color] duration-[120ms] ease-out data-[checked]:translate-x-4 data-[checked]:bg-on-accent motion-reduce:transition-none" />
       </span>
     </BaseSwitch.Root>
   );
