@@ -156,6 +156,21 @@ impl Game {
         self.game_dir().join("XComGame").join("Config")
     }
 
+    /// The game's own cooked packages.
+    pub fn cooked_dir(&self) -> PathBuf {
+        self.game_dir().join("XComGame").join(crate::epic_patch::COOKED)
+    }
+
+    /// Whether the Epic build's sign-in keeps the Community Highlander from loading unpatched.
+    pub fn needs_epic_patch(&self) -> bool {
+        self.store == Store::Epic && self.edition == Edition::Wotc
+    }
+
+    /// Whether the Alien Hunters DLC, which the game knows as `DLC_2`, is installed.
+    pub fn has_alien_hunters(&self) -> bool {
+        self.game_dir().join("XComGame").join("DLC").join("DLC_2").is_dir()
+    }
+
     pub fn default_mods_dir(&self) -> PathBuf {
         default_mods_dir(&self.root, self.edition)
     }

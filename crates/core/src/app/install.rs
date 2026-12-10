@@ -259,6 +259,12 @@ impl App {
             if target_id == game_id || activity.is_none() {
                 activity = Some(id);
             }
+            // A failure leaves the mod installed; Checks then offers the patch and says why.
+            match self.patch_for_epic(&target) {
+                Ok(true) => drop(self.log(&target, Change::EpicPatched, None, None)?),
+                Ok(false) => {}
+                Err(error) => log::warn!("the Epic patch failed after an install: {error}"),
+            }
         }
 
         let mut settings = self.storage.settings()?;
@@ -345,6 +351,34 @@ mod tests {
             source: Source::Manual,
             version: None,
         }
+    }
+
+    #[test]
+    fn an_epic_install_keeps_a_highlander_it_could_not_patch_and_says_so() {
+        let bench = Bench::epic(Edition::Wotc);
+        let zip = zip_of(
+            bench.fake.folder.path(),
+            &[
+                (
+                    "X2WOTCCommunityHighlander/X2WOTCCommunityHighlander.XComMod",
+                    "[mod]\nRequiresXPACK=true\n",
+                ),
+                ("X2WOTCCommunityHighlander/CookedPCConsole/Engine.upk", "not a package"),
+                ("X2WOTCCommunityHighlander/CookedPCConsole/XComGame.upk", "not a package"),
+            ],
+        );
+        let plan = bench.app.inspect_install(bench.game.id, &zip).unwrap();
+        let outcome = bench.app.install(bench.game.id, &request(&plan, true)).unwrap();
+        assert_eq!(outcome.library.mods.len(), 1);
+        let unpatched = |library: &crate::app::Library| {
+            library.findings.iter().any(|finding| finding.check == crate::checks::Check::EpicPatch)
+        };
+        assert!(unpatched(&outcome.library));
+        assert!(bench.app.apply_fix(bench.game.id, crate::checks::Fix::EpicPatch).is_err());
+
+        let steam = Bench::new(Edition::Wotc);
+        let plan = steam.app.inspect_install(steam.game.id, &zip).unwrap();
+        assert!(!unpatched(&steam.app.install(steam.game.id, &request(&plan, true)).unwrap().library));
     }
 
     #[test]

@@ -19,12 +19,14 @@ import { FixButtons } from "@/features/checks/FixButtons";
 import { CHECK_PASSED, CHECK_TITLES, errorText, findingDetail, findingText } from "@/lib/copy";
 import { editionName, plural } from "@/lib/format";
 import { call, reportOf } from "@/lib/ipc";
-import type { Check, Edition, Finding, Library } from "@/lib/types";
+import type { Check, Finding, Game, Library } from "@/lib/types";
 
 const DESCRIPTION = "Checks run after every change and before launch.";
 
 const ORDER: Check[] = [
+  "epicPatch",
   "highlander",
+  "alienHunters",
   "missingRequired",
   "incompatible",
   "runOrderCycle",
@@ -34,9 +36,16 @@ const ORDER: Check[] = [
   "missingFlag",
 ];
 
-/** The checks that apply to an edition: the base game has no RequiresXPACK rule, War of the Chosen no wrong-game one. */
-const checksFor = (edition: Edition) =>
-  ORDER.filter((check) => check !== (edition === "wotc" ? "wrongGame" : "missingFlag"));
+/**
+ * The checks that apply to a game. The base game has no RequiresXPACK rule and no Highlander
+ * for Alien Hunters, War of the Chosen no wrong-game rule, and only its Epic version needs the patch.
+ */
+function checksFor({ edition, store }: Game): Check[] {
+  const skipped: Check[] =
+    edition === "wotc" ? ["wrongGame"] : ["missingFlag", "alienHunters", "epicPatch"];
+  if (store !== "epic") skipped.push("epicPatch");
+  return ORDER.filter((check) => !skipped.includes(check));
+}
 
 function Group({ name, count, children }: { name: string; count: number; children: ReactNode }) {
   return (
@@ -88,7 +97,7 @@ function Results({ library }: { library: Library }) {
   const { show } = useLibraryActions();
   const open = library.findings.filter((finding) => !finding.ignored);
   const ignored = library.findings.filter((finding) => finding.ignored);
-  const checks = checksFor(game.edition);
+  const checks = checksFor(game);
   const passed = checks.filter(
     (check) => !library.findings.some((finding) => finding.check === check),
   );

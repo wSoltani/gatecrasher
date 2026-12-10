@@ -147,6 +147,7 @@ mod tests {
     #[test]
     fn a_store_launch_hands_over_a_link() {
         let mut fake = FakeGame::new(Edition::Wotc);
+        fake.game.store = Store::Epic;
         fake.game.launch_method = LaunchMethod::Store;
         assert!(
             matches!(start(&fake.game), Ok(Started::Link(link)) if link.starts_with("com.epicgames.launcher://"))

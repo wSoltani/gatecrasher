@@ -6,9 +6,11 @@ use std::thread;
 use serde::Serialize;
 
 use super::{App, DownloadState, Event};
+use crate::epic_patch;
 use crate::error::{Error, Result};
+use crate::game::{Game, RootKind};
 use crate::github::{self, CORE_MODS, CoreMod, Release};
-use crate::library;
+use crate::library::{self, ALIEN_HUNTERS_HIGHLANDER, WOTC_HIGHLANDER};
 use crate::modinfo::ModInfo;
 use crate::storage::{Change, Waiting};
 use crate::workshop::{self, Item, Problem};
@@ -89,11 +91,15 @@ impl App {
             .map(|(folder, _)| library::read_folder(folder))
             .collect();
         let client = self.http()?;
+        let alien_hunters = game.has_alien_hunters();
         Ok(CORE_MODS
             .iter()
             .filter(|core| core.edition == game.edition)
-            .map(|core| {
+            .filter_map(|core| {
                 let copy = installed.iter().find(|found| found.is(core.dlc_name));
+                if core.dlc_name == ALIEN_HUNTERS_HIGHLANDER && !alien_hunters && copy.is_none() {
+                    return None;
+                }
                 let installed_version = meta
                     .get(&core.dlc_name.to_lowercase())
                     .and_then(|meta| meta.version.clone())
@@ -106,16 +112,37 @@ impl App {
                     (Some(latest), Some(installed)) => github::is_newer(&latest.version, installed),
                     _ => false,
                 };
-                CoreModStatus {
+                Some(CoreModStatus {
                     core: *core,
                     installed: copy.is_some(),
                     installed_version,
                     latest,
                     update_available,
                     error,
-                }
+                })
             })
             .collect())
+    }
+
+    /// Patches every Highlander of an Epic game that the Epic build can't load yet. Returns
+    /// whether any folder changed.
+    pub(super) fn patch_for_epic(&self, game: &Game) -> Result<bool> {
+        if !game.needs_epic_patch() {
+            return Ok(false);
+        }
+        let unpatched: Vec<_> = library::mod_folders(&game.mod_roots)
+            .into_iter()
+            .filter(|(folder, kind)| {
+                *kind != RootKind::Workshop
+                    && ModInfo::read(folder)
+                        .is_ok_and(|info| info.dlc_name.eq_ignore_ascii_case(WOTC_HIGHLANDER))
+                    && !epic_patch::is_patched(folder)
+            })
+            .collect();
+        for (folder, _) in &unpatched {
+            epic_patch::patch(&game.cooked_dir(), folder)?;
+        }
+        Ok(!unpatched.is_empty())
     }
 
     /// Downloads a core mod's latest release in the background. Progress and the finished

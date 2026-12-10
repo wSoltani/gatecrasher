@@ -216,7 +216,7 @@ pub(crate) mod testing {
     use std::sync::Arc;
 
     use super::*;
-    use crate::game::{Edition, RootKind};
+    use crate::game::{Edition, RootKind, Store};
     use crate::library::fixtures::FakeGame;
 
     pub struct Bench {
@@ -227,7 +227,18 @@ pub(crate) mod testing {
 
     impl Bench {
         pub fn new(edition: Edition) -> Self {
-            let fake = FakeGame::new(edition);
+            Self::of(FakeGame::new(edition))
+        }
+
+        /// A game installed by the Epic Games launcher.
+        pub fn epic(edition: Edition) -> Self {
+            let mut fake = FakeGame::new(edition);
+            fake.game.store = Store::Epic;
+            Self::of(fake)
+        }
+
+        fn of(fake: FakeGame) -> Self {
+            let edition = fake.game.edition;
             let app = App::open(&fake.folder.path().join("data"), |_| {}).unwrap();
             let game = app
                 .storage

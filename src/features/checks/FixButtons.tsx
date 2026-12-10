@@ -1,4 +1,5 @@
 import { ArrowSquareOut, DownloadSimple, MagnifyingGlass } from "@phosphor-icons/react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 
 import { useLibrary, useLibraryActions, showError } from "@/app/library";
@@ -15,6 +16,22 @@ function keepLabel(
   version: string | null | undefined,
 ): string {
   return version ? `Keep ${version}` : fixLabel(fix);
+}
+
+/** Patching reads and rewrites the game's largest script packages, which takes a few seconds. */
+function PatchButton({ finding }: { finding: Finding }) {
+  const actions = useLibraryActions();
+  const [busy, setBusy] = useState(false);
+  const fix: Fix = { kind: "epicPatch" };
+  const patch = () => {
+    setBusy(true);
+    void actions.fix(fix, fixDone(fix, finding)).finally(() => setBusy(false));
+  };
+  return (
+    <Button size="sm" disabled={busy} onClick={patch}>
+      {busy ? "Patching…" : fixLabel(fix)}
+    </Button>
+  );
 }
 
 /** One button per way to fix a finding. `onLeave` runs when a fix moves to another screen. */
@@ -64,6 +81,8 @@ export function FixButtons({ finding, onLeave }: { finding: Finding; onLeave?: (
           </Button>,
         ];
       }
+      case "epicPatch":
+        return <PatchButton key={fix.kind} finding={finding} />;
       default: {
         const label =
           fix.kind === "keepCopy"

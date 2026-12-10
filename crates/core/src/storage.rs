@@ -193,21 +193,57 @@ pub struct Profile {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Change {
-    Installed { mods: Vec<String> },
-    Removed { mods: Vec<String> },
-    Restored { mods: Vec<String> },
-    TurnedOn { mods: Vec<String> },
-    TurnedOff { mods: Vec<String> },
-    ProfileSwitched { from: String, to: String },
-    ProfileDeleted { name: String },
-    ProfileImported { name: String },
-    FlagAdded { mods: Vec<String> },
-    DuplicateResolved { kept: String },
-    ConfigSaved { file: String, title: String },
-    ConfigRestored { file: String, title: String },
-    BackupRestored { file: String },
-    Downloaded { name: String },
-    RecycleEmptied { mods: usize, bytes: u64 },
+    Installed {
+        mods: Vec<String>,
+    },
+    Removed {
+        mods: Vec<String>,
+    },
+    Restored {
+        mods: Vec<String>,
+    },
+    TurnedOn {
+        mods: Vec<String>,
+    },
+    TurnedOff {
+        mods: Vec<String>,
+    },
+    ProfileSwitched {
+        from: String,
+        to: String,
+    },
+    ProfileDeleted {
+        name: String,
+    },
+    ProfileImported {
+        name: String,
+    },
+    FlagAdded {
+        mods: Vec<String>,
+    },
+    DuplicateResolved {
+        kept: String,
+    },
+    ConfigSaved {
+        file: String,
+        title: String,
+    },
+    ConfigRestored {
+        file: String,
+        title: String,
+    },
+    BackupRestored {
+        file: String,
+    },
+    Downloaded {
+        name: String,
+    },
+    /// The Community Highlander was patched for the Epic build.
+    EpicPatched,
+    RecycleEmptied {
+        mods: usize,
+        bytes: u64,
+    },
 }
 
 /// How to reverse a change.
