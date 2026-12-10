@@ -4,6 +4,7 @@ import { createHashRouter, Navigate, RouterProvider } from "react-router";
 import { AppProvider, useApp } from "@/app/context";
 import { queryClient } from "@/app/query";
 import { Shell } from "@/app/Shell";
+import { WindowBar } from "@/components/shell/WindowBar";
 import { Toaster } from "@/components/ui/toast";
 import { ActivityScreen } from "@/screens/activity/ActivityScreen";
 import { ChecksScreen } from "@/screens/checks/ChecksScreen";
@@ -39,9 +40,14 @@ const router = createHashRouter([
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AppProvider>
-        <RouterProvider router={router} />
-      </AppProvider>
+      <div className="flex h-full flex-col">
+        <WindowBar />
+        <div className="min-h-0 grow">
+          <AppProvider>
+            <RouterProvider router={router} />
+          </AppProvider>
+        </div>
+      </div>
       <Toaster />
     </QueryClientProvider>
   );

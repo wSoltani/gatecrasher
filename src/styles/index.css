@@ -219,6 +219,11 @@
     user-select: none;
   }
 
+  /* Lets touch and pen drag the window by its title bar on Windows. */
+  [data-tauri-drag-region] {
+    app-region: drag;
+  }
+
   input,
   textarea,
   [data-selectable] {
