@@ -81,6 +81,21 @@ export function FixButtons({ finding, onLeave }: { finding: Finding; onLeave?: (
           </Button>,
         ];
       }
+      case "workshop":
+        return (
+          <Button
+            key={fix.workshopId}
+            size="sm"
+            icon={MagnifyingGlass}
+            onClick={() => {
+              onLeave?.();
+              void useWorkshop.getState().lookUp(String(fix.workshopId));
+              void navigate("/get/workshop");
+            }}
+          >
+            Find on Workshop
+          </Button>
+        );
       case "epicPatch":
         return <PatchButton key={fix.kind} finding={finding} />;
       default: {

@@ -220,7 +220,7 @@ impl App {
             Fix::KeepCopy { key, .. } => self.keep_copy(game_id, &key),
             Fix::AddFlag { keys } => self.add_flag(game_id, &keys),
             Fix::EpicPatch => self.apply_epic_patch(game_id),
-            Fix::InstallCore { .. } | Fix::Find { .. } => {
+            Fix::InstallCore { .. } | Fix::Find { .. } | Fix::Workshop { .. } => {
                 Err(Error::Invalid("this fix happens on the Get mods screen".into()))
             }
         }

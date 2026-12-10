@@ -94,6 +94,12 @@ export interface ClassOverride {
   modClass: string;
 }
 
+/** Another Workshop item that a mod's Workshop page lists as required. */
+export interface Needed {
+  workshopId: number;
+  title: string;
+}
+
 export interface Mod {
   key: string;
   dlcName: string;
@@ -116,6 +122,8 @@ export interface Mod {
   usesHighlander: boolean;
   configFiles: string[];
   declarations: Declaration[];
+  /** What the mod's Workshop page lists as required; null until the page has been read. */
+  needs: Needed[] | null;
   overrides: ClassOverride[];
   error: string | null;
 }
@@ -143,6 +151,7 @@ export type Fix =
   | { kind: "turnOff"; key: string; title: string }
   | { kind: "installCore"; dlcName: string }
   | { kind: "find"; name: string }
+  | { kind: "workshop"; workshopId: number; title: string }
   | { kind: "keepCopy"; key: string; folder: string }
   | { kind: "addFlag"; keys: string[] }
   | { kind: "epicPatch" };
@@ -363,6 +372,7 @@ export type DownloadState =
 
 export type AppEvent =
   | { type: "game"; gameId: number; state: "starting" | "running" | "stopped" }
+  | { type: "library"; gameId: number }
   | {
       type: "download";
       id: number;

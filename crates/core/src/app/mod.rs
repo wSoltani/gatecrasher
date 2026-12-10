@@ -36,6 +36,9 @@ use crate::{launch, launcher_list, modlist};
 pub enum Event {
     #[serde(rename_all = "camelCase")]
     Game { game_id: i64, state: GameState },
+    /// Something about a game's mods changed without the interface asking.
+    #[serde(rename_all = "camelCase")]
+    Library { game_id: i64 },
     #[serde(rename_all = "camelCase")]
     Download { id: u64, name: String, received: u64, total: Option<u64>, state: DownloadState },
 }
@@ -108,6 +111,7 @@ pub struct App {
     downloads: Mutex<HashMap<u64, Arc<AtomicBool>>>,
     counter: AtomicU64,
     watching: AtomicBool,
+    needs: get::NeedsReader,
     http: OnceLock<reqwest::blocking::Client>,
 }
 
@@ -135,6 +139,7 @@ impl App {
             downloads: Mutex::default(),
             counter: AtomicU64::new(1),
             watching: AtomicBool::new(false),
+            needs: get::NeedsReader::default(),
             http: OnceLock::new(),
         };
         app.correct_config_dirs(&game::my_games())?;

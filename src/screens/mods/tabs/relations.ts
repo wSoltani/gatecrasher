@@ -1,6 +1,6 @@
 import { nameOf } from "@/lib/copy";
-import { CORE_DLC_NAMES } from "@/lib/links";
-import type { Declaration, Edition, Mod } from "@/lib/types";
+import { CORE_DLC_NAMES, HIGHLANDER_WORKSHOP_IDS } from "@/lib/links";
+import type { Declaration, Edition, Mod, Needed } from "@/lib/types";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -20,14 +20,28 @@ export interface Related {
   mod: Mod | null;
 }
 
+const preferred = (copies: Mod[]) => copies.find((mod) => mod.enabled) ?? copies[0] ?? null;
+
 function related(dlcName: string, mods: Mod[]): Related {
-  const copies = mods.filter((mod) => same(mod.dlcName, dlcName));
   return {
     dlcName,
     name: nameOf(dlcName, mods),
-    mod: copies.find((mod) => mod.enabled) ?? copies[0] ?? null,
+    mod: preferred(mods.filter((mod) => same(mod.dlcName, dlcName))),
   };
 }
+
+/** An item a Workshop page requires, under its page title until a copy is installed. */
+function listed(need: Needed, mods: Mod[]): Related {
+  const mod = preferred(mods.filter((other) => other.workshopId === need.workshopId));
+  return {
+    dlcName: mod?.dlcName ?? `workshop:${need.workshopId}`,
+    name: mod?.title ?? need.title,
+    mod,
+  };
+}
+
+const lists = (mod: Mod, workshopId: number | null | undefined) =>
+  workshopId != null && (mod.needs ?? []).some((need) => need.workshopId === workshopId);
 
 function unique(names: string[]): string[] {
   const seen = new Set<string>();
@@ -50,24 +64,37 @@ export function relationsOf(mod: Mod, mods: Mod[], edition: Edition): Relations 
   const own = ownDeclarations(mod);
   const highlander = highlanderOf(edition);
   const isCore = CORE_DLC_NAMES.includes(mod.dlcName.toLowerCase());
-  const needs = unique([
-    ...(mod.usesHighlander && !isCore ? [highlander] : []),
+  const highlanderItem = HIGHLANDER_WORKSHOP_IDS[edition];
+  const named = unique([
+    ...((mod.usesHighlander || lists(mod, highlanderItem)) && !isCore ? [highlander] : []),
     ...own.flatMap((declaration) => declaration.required),
-  ]).filter((name) => !same(name, mod.dlcName));
+  ])
+    .filter((name) => !same(name, mod.dlcName))
+    .map((name) => related(name, mods));
+  const fromPage = (mod.needs ?? [])
+    .filter((need) => need.workshopId !== highlanderItem && need.workshopId !== mod.workshopId)
+    .map((need) => listed(need, mods));
+  // A required name with no installed copy can't be looked up; the page's own list says it better.
+  const pageNamesMissing = fromPage.some((need) => !need.mod);
+  const needs = [
+    ...named.filter((need) => need.mod || same(need.dlcName, highlander) || !pageNamesMissing),
+    ...fromPage.filter((need) => !named.some((known) => same(known.dlcName, need.dlcName))),
+  ];
 
   const neededBy = mods.filter(
     (other) =>
       other.key !== mod.key &&
       ((same(mod.dlcName, highlander) &&
-        other.usesHighlander &&
+        (other.usesHighlander || lists(other, highlanderItem)) &&
         !CORE_DLC_NAMES.includes(other.dlcName.toLowerCase())) ||
+        lists(other, mod.workshopId) ||
         ownDeclarations(other).some((declaration) =>
           declaration.required.some((name) => same(name, mod.dlcName)),
         )),
   );
 
   return {
-    needs: needs.map((name) => related(name, mods)),
+    needs,
     incompatible: unique(own.flatMap((declaration) => declaration.incompatible)).map((name) =>
       related(name, mods),
     ),
