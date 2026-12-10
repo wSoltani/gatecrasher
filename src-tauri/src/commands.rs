@@ -13,6 +13,7 @@ use gatecrasher_core::checks::Fix;
 use gatecrasher_core::detect::FoundInstall;
 use gatecrasher_core::game::{Game, LaunchMethod, LaunchOptions, WriteMethod};
 use gatecrasher_core::storage::{Activity, Profile, Settings, Waiting};
+use gatecrasher_core::usage::Report;
 use gatecrasher_core::workshop::{self, Item};
 use gatecrasher_core::{App, Error, ErrorKind, ErrorReport};
 use serde::Serialize;
@@ -76,6 +77,25 @@ async fn boot(handle: AppHandle, core: Core<'_>) -> Reply<Boot> {
 #[tauri::command]
 async fn save_settings(core: Core<'_>, settings: Settings) -> Reply<()> {
     run(&core, move |core| core.save_settings(&settings)).await
+}
+
+/// What a usage report holds right now, for the person to read.
+#[tauri::command]
+async fn usage_report(core: Core<'_>) -> Reply<Report> {
+    run(&core, |core| core.usage_report()).await
+}
+
+/// Sends the usage message that is due, if any. A failure waits for the next start.
+#[tauri::command]
+async fn report_usage(core: Core<'_>) -> Reply<()> {
+    let core = Arc::clone(&core);
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = core.report_usage() {
+            log::info!("usage data not sent: {error}");
+        }
+    })
+    .await
+    .map_err(internal)
 }
 
 // Games and folders
@@ -486,6 +506,8 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         boot,
         save_settings,
+        usage_report,
+        report_usage,
         detect_installs,
         inspect_game_folder,
         add_install,

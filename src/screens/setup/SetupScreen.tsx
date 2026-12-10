@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import { bootKey, useApp } from "@/app/context";
 import { showError } from "@/app/library";
 import { StoreBadge } from "@/components/ui/badges";
+import { UsageChoice } from "@/features/usage/UsageChoice";
 import { call } from "@/lib/ipc";
 import type { Boot } from "@/lib/types";
 
@@ -74,6 +75,7 @@ export function SetupScreen() {
             <StoreBadge>Epic</StoreBadge>
             <StoreBadge>GOG</StoreBadge>
           </div>
+          <UsageChoice />
         </Wizard>
       );
     case 1:

@@ -37,6 +37,10 @@ at the game folder.
 It checks for updates when it starts. You can turn that off, or switch to the beta channel, in
 Settings > Updates.
 
+It also sends a short usage report when it starts, at most once a day: a random install ID, the
+app version, your store and game, and a range for how many mods you have. No mod names, file
+paths or account names. Settings > Usage data turns it off and shows the report word for word.
+
 ## Status
 
 Beta. I play on Epic and test every build there with War of the Chosen. Steam and GOG should work

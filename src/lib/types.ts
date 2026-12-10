@@ -39,6 +39,16 @@ export interface Settings {
   activeGame: number | null;
   turnOnAfterInstall: boolean;
   keepArchives: boolean;
+  sendUsageData: boolean;
+  /** Whether the person has been shown what a usage report holds. */
+  usageDataShown: boolean;
+}
+
+/** Everything a usage report holds. */
+export interface UsageReport {
+  installId: string;
+  appVersion: string;
+  games: { store: Store; edition: Edition; mods: string }[];
 }
 
 export interface Boot {
@@ -415,6 +425,8 @@ export type AppEvent =
 export interface Commands {
   boot: { args: void; reply: Boot };
   save_settings: { args: { settings: Settings }; reply: null };
+  usage_report: { args: void; reply: UsageReport };
+  report_usage: { args: void; reply: null };
   detect_installs: { args: void; reply: FoundInstall[] };
   inspect_game_folder: { args: { folder: string }; reply: FoundInstall };
   add_install: { args: { install: FoundInstall }; reply: Game[] };

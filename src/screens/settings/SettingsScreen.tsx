@@ -15,6 +15,7 @@ import { BackupsSection } from "./sections/BackupsSection";
 import { ConfigSection } from "./sections/ConfigSection";
 import { GamesSection } from "./sections/GamesSection";
 import { StorageSection } from "./sections/StorageSection";
+import { UsageSection } from "./sections/UsageSection";
 import { WorkshopSection } from "./sections/WorkshopSection";
 import { SETTINGS_SECTIONS, type SettingsSection } from "./sections";
 
@@ -26,6 +27,7 @@ const BODIES: Record<SettingsSection, ComponentType> = {
   backups: BackupsSection,
   appearance: AppearanceSection,
   updates: UpdatesSection,
+  usage: UsageSection,
   logs: LogsSection,
   about: AboutSection,
 };

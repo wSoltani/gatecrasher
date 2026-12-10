@@ -224,6 +224,7 @@ impl App {
         }
         let mut settings = self.storage.settings()?;
         settings.setup_done = true;
+        settings.usage_data_shown = true;
         if settings.active_game.is_none() {
             let games = self.storage.games()?;
             let preferred = games.iter().find(|game| game.edition == Edition::Wotc).or(games.first());

@@ -5,6 +5,13 @@ before it updates.
 
 ## 1.0.0-beta.6
 
+Usage data:
+
+- Gatecrasher sends a short usage report when it starts, at most once a day: a random install ID, the app version, each game's store and edition, and a range for how many mods it has. It never sends mod names, file paths or account names.
+- It's on by default, with a switch on the first setup screen and in Settings > Usage data. Turning it off sends one last report saying it was turned off, and nothing after that.
+- If you already use Gatecrasher, it asks once before it sends anything.
+- "See the report" in Settings > Usage data shows the report word for word.
+
 Epic:
 
 - Checks names the package files of a mod that it couldn't read. Such a file used to be skipped without a word, so a mod could pass the texture check with files nobody had looked at.
