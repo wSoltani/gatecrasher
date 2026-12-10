@@ -50,7 +50,12 @@ jobs:
           node-version: lts/*
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
+      # A tag's own cache can't be read by the next tag, so this run only reads the one
+      # the Release cache workflow keeps on main.
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+          save-if: false
       - run: pnpm install --frozen-lockfile
 
       - uses: tauri-apps/tauri-action@v1
