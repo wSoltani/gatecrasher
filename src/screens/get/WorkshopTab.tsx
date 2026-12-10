@@ -170,7 +170,7 @@ function CardShell({
 }
 
 function ResultCard({ card }: { card: Card }) {
-  const { update, markOpened } = useWorkshop.getState();
+  const { update, markOpened, dismiss } = useWorkshop.getState();
   const openDownload = useOpenDownload();
   const [retrying, setRetrying] = useState(false);
   const { lookup, opened } = card;
@@ -197,20 +197,29 @@ function ResultCard({ card }: { card: Card }) {
       }
     };
 
+    const dismissButton = (
+      <Button variant="ghost" size="sm" onClick={() => dismiss(workshopId)}>
+        Dismiss
+      </Button>
+    );
+
     if (opened) {
       return (
         <CardShell
           title={`Workshop ID ${workshopId}`}
           workshopId={workshopId}
           actions={
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={ArrowSquareOut}
-              onClick={() => void lookOnSkymods()}
-            >
-              Open again
-            </Button>
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={ArrowSquareOut}
+                onClick={() => void lookOnSkymods()}
+              >
+                Open again
+              </Button>
+              {dismissButton}
+            </>
           }
           status={
             <>
@@ -246,6 +255,7 @@ function ResultCard({ card }: { card: Card }) {
                 Look on Skymods
               </Button>
             )}
+            {dismissButton}
           </>
         }
         status={
