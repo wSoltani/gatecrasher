@@ -1,0 +1,33 @@
+name: Release cache
+
+# A release run can read caches saved on main but not those of an earlier tag.
+# This compiles the release dependencies on main so the next tag starts from them.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release-cache
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  warm:
+    name: Compile the release dependencies
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build --no-bundle
