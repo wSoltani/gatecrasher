@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Icon } from "@phosphor-icons/react";
 import { CheckCircle, FileZip, Folder, Info, Warning } from "@phosphor-icons/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { useApp, useGame } from "@/app/context";
 import { showError, useLibraryActions } from "@/app/library";
@@ -10,14 +10,14 @@ import { Dot } from "@/components/ui/badges";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/choice";
 import { Dialog } from "@/components/ui/dialog";
-import { ErrorBlock, ModArt, Spinner } from "@/components/ui/surfaces";
+import { ErrorBlock, ModArt, Progress, Spinner } from "@/components/ui/surfaces";
 import { Mono } from "@/components/ui/text";
 import { toast } from "@/components/ui/toast";
 import { changeText, errorText, nameOf } from "@/lib/copy";
-import { bytes, editionName, fileName, plural } from "@/lib/format";
-import { call, files, reportOf } from "@/lib/ipc";
+import { bytes, bytesOf, editionName, fileName, plural } from "@/lib/format";
+import { call, files, listen, reportOf } from "@/lib/ipc";
 import { CORE_DLC_NAMES } from "@/lib/links";
-import type { ErrorReport, InstallPlan, PlannedMod } from "@/lib/types";
+import type { AppEvent, ErrorReport, InstallPlan, InstallStep, PlannedMod } from "@/lib/types";
 
 import { ARCHIVE_EXTENSIONS } from "./pick";
 
@@ -141,6 +141,15 @@ function PlannedRow({
   );
 }
 
+type InstallProgress = Extract<AppEvent, { type: "install" }>;
+
+const STEPS: Record<InstallStep, string> = {
+  unpacking: "Unpacking",
+  copying: "Copying",
+  keepingArchive: "Keeping the archive",
+  finishing: "Finishing",
+};
+
 interface PlanFormProps {
   source: InstallSource;
   plan: InstallPlan;
@@ -160,7 +169,17 @@ function PlanForm({ source, plan, failure, reopening, onFailed, onClose }: PlanF
   const [turnOn, setTurnOn] = useState(settings.turnOnAfterInstall);
   const [keepArchive, setKeepArchive] = useState(settings.keepArchives);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<InstallProgress | null>(null);
+  const [stopping, setStopping] = useState(false);
   const archive = isArchive(plan.sourceName);
+  const finishing = progress?.step === "finishing";
+
+  useEffect(() => {
+    const stop = listen((event) => {
+      if (event.type === "install" && event.token === plan.token) setProgress(event);
+    });
+    return () => void stop.then((unlisten) => unlisten());
+  }, [plan.token]);
 
   const choiceOf = (mod: PlannedMod): Choice =>
     choices[mod.dlcName] ?? { replace: true, elsewhere: false };
@@ -200,9 +219,18 @@ function PlanForm({ source, plan, failure, reopening, onFailed, onClose }: PlanF
         void client.invalidateQueries({ queryKey: [key] });
       onClose();
     } catch (error) {
-      onFailed(reportOf(error));
+      const report = reportOf(error);
+      if (report.kind === "cancelled") return onClose();
+      onFailed(report);
       setBusy(false);
+      setProgress(null);
+      setStopping(false);
     }
+  };
+
+  const stop = () => {
+    setStopping(true);
+    void call("cancel_install", { token: plan.token }).catch(() => undefined);
   };
 
   const count = plural(chosen.length, "mod");
@@ -216,7 +244,11 @@ function PlanForm({ source, plan, failure, reopening, onFailed, onClose }: PlanF
       description={<Mono className="text-fg-muted">{plan.sourceName}</Mono>}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+          <Button
+            variant="ghost"
+            onClick={busy ? stop : onClose}
+            disabled={busy && (stopping || finishing)}
+          >
             Cancel
           </Button>
           <Button
@@ -247,6 +279,26 @@ function PlanForm({ source, plan, failure, reopening, onFailed, onClose }: PlanF
           />
         )}
       </div>
+      {busy && (
+        <div className="flex flex-col gap-2" role="status">
+          <div className="flex items-center justify-between text-13 leading-[18px] text-fg-2">
+            <span>
+              {stopping ? "Stopping" : STEPS[progress?.step ?? (archive ? "unpacking" : "copying")]}
+            </span>
+            {progress && !finishing && (
+              <span className="text-fg-muted tabular-nums">
+                {bytesOf(progress.done, progress.total)}
+              </span>
+            )}
+          </div>
+          <Progress
+            value={
+              finishing ? 100 : ((progress?.done ?? 0) / Math.max(progress?.total ?? 0, 1)) * 100
+            }
+            label="Install progress"
+          />
+        </div>
+      )}
       {failure && <ErrorBlock>{errorText(failure)}</ErrorBlock>}
     </Dialog>
   );

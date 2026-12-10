@@ -684,6 +684,25 @@ const listeners = new Set<(event: AppEvent) => void>();
 const emit = (event: AppEvent) => listeners.forEach((listener) => listener(event));
 const wait = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
+/** Sizes of the plans that were opened, and the ones asked to stop while installing. */
+const planned = new Map<string, number>();
+const stopped = new Set<string>();
+
+async function unpack(token: string, keepArchive: boolean): Promise<void> {
+  const total = planned.get(token) ?? 0;
+  const parts = total > 1e9 ? 40 : 4;
+  for (const step of keepArchive
+    ? (["unpacking", "keepingArchive"] as const)
+    : (["unpacking"] as const)) {
+    for (let part = 0; part < parts; part += 1) {
+      emit({ type: "install", token, step, done: (total * part) / parts, total });
+      await wait(100);
+      if (stopped.delete(token)) fail("cancelled", "stopped");
+    }
+  }
+  emit({ type: "install", token, step: "finishing", done: 0, total: 0 });
+}
+
 const CORE: Omit<CoreModStatus, "installed" | "installedVersion" | "updateAvailable">[] = [
   {
     dlcName: "X2WOTCCommunityHighlander",
@@ -966,14 +985,17 @@ const handlers: Handlers = {
     if (name.includes("empty")) fail("noMod", "no mod");
     if (name.includes("broken")) fail("archive", "bad archive");
     const second = name.includes("pack");
+    const size = name.includes("long") ? 3_350_000_000 : 13_400_000;
+    const token = `plan-${state.nextId++}`;
+    planned.set(token, size + (second ? 1_200_000 : 0));
     return {
-      token: `plan-${state.nextId++}`,
+      token,
       sourceName: name,
       mods: [
         {
           dlcName: "X2WOTCCommunityHighlander",
           title: "X2 WOTC Community Highlander",
-          size: 13_400_000,
+          size,
           requiresXpack: true,
           workshopId: 1134256495,
           archiveFolder: "1134256495_x2wotccommunityhighlander",
@@ -1001,10 +1023,16 @@ const handlers: Handlers = {
       ],
     };
   },
-  cancel_install: () => null,
+  cancel_install: ({ token }) => {
+    if (planned.has(token)) stopped.add(token);
+    return null;
+  },
   install: async ({ gameId, request }) => {
     requireStopped();
-    await wait(600);
+    stopped.delete(request.token);
+    await unpack(request.token, request.keepArchive);
+    await wait(200);
+    planned.delete(request.token);
     const titles = request.mods.map((choice) =>
       choice.dlcName === "EvacAllWotC" ? "Evac All" : "Community Highlander",
     );

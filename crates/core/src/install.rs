@@ -1,10 +1,11 @@
 //! Finds the mods inside an unpacked archive or a folder, and moves mod folders around.
 
-use std::fs;
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
 use walkdir::WalkDir;
 
+use crate::archive::{Progress, write_file};
 use crate::error::{Error, Result};
 use crate::library::folder_size;
 use crate::modinfo::{self, ModInfo};
@@ -61,13 +62,30 @@ pub fn find_mods(root: &Path) -> Vec<Candidate> {
         .collect()
 }
 
-pub fn copy_folder(from: &Path, to: &Path) -> Result<()> {
+/// What is left of `path` below `folder`, whatever the letter case of the folder's name.
+pub fn below(path: &Path, folder: &Path) -> Option<PathBuf> {
+    let mut parts = path.components();
+    for wanted in folder.components() {
+        let part = parts.next()?;
+        if !part.as_os_str().eq_ignore_ascii_case(wanted.as_os_str()) {
+            return None;
+        }
+    }
+    Some(parts.as_path().to_owned())
+}
+
+pub fn copy_file(from: &Path, to: &Path, progress: &Progress) -> Result<()> {
+    let mut file = File::open(from).map_err(Error::io("read", from))?;
+    write_file(&mut file, to, progress)
+}
+
+pub fn copy_folder(from: &Path, to: &Path, progress: &Progress) -> Result<()> {
     for entry in WalkDir::new(from).into_iter().flatten() {
         let target = to.join(entry.path().strip_prefix(from).unwrap_or(entry.path()));
         if entry.file_type().is_dir() {
             fs::create_dir_all(&target).map_err(Error::io("create", &target))?;
         } else if entry.file_type().is_file() {
-            fs::copy(entry.path(), &target).map_err(Error::io("copy", entry.path()))?;
+            copy_file(entry.path(), &target, progress)?;
         }
     }
     Ok(())
@@ -81,7 +99,7 @@ pub fn move_folder(from: &Path, to: &Path) -> Result<()> {
     if fs::rename(from, to).is_ok() {
         return Ok(());
     }
-    if let Err(error) = copy_folder(from, to) {
+    if let Err(error) = copy_folder(from, to, &Progress::silent()) {
         let _ = fs::remove_dir_all(to);
         return Err(error);
     }
@@ -147,5 +165,16 @@ mod tests {
         assert!(!from.exists() && to.join("inner/A.XComMod").is_file());
         assert_eq!(free_path(&to), root.path().join("deep/to (2)"));
         assert_eq!(leading_id("123_short"), None);
+    }
+
+    #[test]
+    fn finds_what_is_below_a_folder_in_any_letter_case() {
+        assert_eq!(
+            below(Path::new("Pack/Mod/Config/a.ini"), Path::new("pack/MOD")),
+            Some("Config/a.ini".into())
+        );
+        assert_eq!(below(Path::new("Mod/a.ini"), Path::new("")), Some("Mod/a.ini".into()));
+        assert_eq!(below(Path::new("Other/a.ini"), Path::new("Mod")), None);
+        assert_eq!(below(Path::new("Mod"), Path::new("Mod/Config")), None);
     }
 }

@@ -378,9 +378,13 @@ export type DownloadState =
   | { status: "failed"; message: string }
   | { status: "cancelled" };
 
+/** An install can be stopped until it is finishing. */
+export type InstallStep = "unpacking" | "copying" | "keepingArchive" | "finishing";
+
 export type AppEvent =
   | { type: "game"; gameId: number; state: "starting" | "running" | "stopped" }
   | { type: "library"; gameId: number }
+  | { type: "install"; token: string; step: InstallStep; done: number; total: number }
   | {
       type: "download";
       id: number;

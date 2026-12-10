@@ -15,6 +15,12 @@ Checks:
 
 - "Find all on Workshop" looks up every missing required mod in one go.
 
+Install:
+
+- A big mod archive opens at once. The app used to unpack the whole archive before it showed what was in it.
+- Installing unpacks the archive once, next to the game's mods. It used to unpack into the app's data folder first and then copy everything to the game's drive.
+- The install dialog shows how much is done, and Cancel stops an install that is running. A stopped install leaves the game's mods as they were.
+
 ## 1.0.0-beta.4
 
 Launch:

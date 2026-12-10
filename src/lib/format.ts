@@ -2,15 +2,30 @@ import type { Edition, Game, Source, Store } from "./types";
 
 const UNITS = ["KB", "MB", "GB", "TB"] as const;
 
-export function bytes(size: number): string {
+function unitOf(size: number): number {
   let value = size / 1024;
   let unit = 0;
   while (value >= 1000 && unit < UNITS.length - 1) {
     value /= 1024;
     unit += 1;
   }
-  const shown = value >= 100 || unit === 0 ? Math.round(value) : Math.round(value * 10) / 10;
-  return `${shown} ${UNITS[unit]}`;
+  return unit;
+}
+
+function inUnit(size: number, unit: number): number {
+  const value = size / 1024 ** (unit + 1);
+  return value >= 100 || unit === 0 ? Math.round(value) : Math.round(value * 10) / 10;
+}
+
+export function bytes(size: number): string {
+  const unit = unitOf(size);
+  return `${inUnit(size, unit)} ${UNITS[unit]}`;
+}
+
+/** "1.2 of 3.1 GB" */
+export function bytesOf(done: number, total: number): string {
+  const unit = unitOf(total);
+  return `${inUnit(done, unit)} of ${inUnit(total, unit)} ${UNITS[unit]}`;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
