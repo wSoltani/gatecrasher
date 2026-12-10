@@ -8,11 +8,40 @@ use serde::Serialize;
 use super::{App, Event, GameState};
 use crate::error::Result;
 use crate::game::Store;
-use crate::launch::{self, Crash, Started};
+use crate::launch::{self, Crash, Shown, Started};
 use crate::{epic, modlist};
 
 const START_TIMEOUT: Duration = Duration::from_secs(180);
+/// How long the game may take to appear once its own launcher has closed.
+const HANDOVER: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_secs(2);
+
+/// Waits for a launch to put the game on screen. The game's own launcher can stay open for as
+/// long as the player likes; closing it without pressing Play ends the wait.
+struct Start {
+    deadline: SystemTime,
+    in_launcher: bool,
+}
+
+impl Start {
+    fn new(started: SystemTime) -> Self {
+        Self { deadline: started + START_TIMEOUT, in_launcher: false }
+    }
+
+    /// `Some(true)` once the game runs, `Some(false)` once it is clear that it won't.
+    fn outcome(&mut self, shown: Shown, now: SystemTime) -> Option<bool> {
+        match shown {
+            Shown::Game => return Some(true),
+            Shown::Launcher => self.in_launcher = true,
+            Shown::Nothing if self.in_launcher => {
+                self.in_launcher = false;
+                self.deadline = now + HANDOVER;
+            }
+            Shown::Nothing => {}
+        }
+        (!self.in_launcher && now >= self.deadline).then_some(false)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,12 +107,14 @@ impl App {
         }
         let app = Arc::clone(self);
         thread::spawn(move || {
-            let mut seen = already_running;
-            let deadline = started + START_TIMEOUT;
-            while !seen && SystemTime::now() < deadline {
-                thread::sleep(POLL);
-                seen = launch::is_running();
-            }
+            let mut start = Start::new(started);
+            let seen = already_running
+                || loop {
+                    thread::sleep(POLL);
+                    if let Some(seen) = start.outcome(launch::shown(), SystemTime::now()) {
+                        break seen;
+                    }
+                };
             if seen {
                 (app.emit)(Event::Game { game_id, state: GameState::Running });
                 while launch::is_running() {
@@ -113,6 +144,29 @@ mod tests {
     use super::*;
     use crate::app::testing::Bench;
     use crate::game::Edition;
+
+    #[test]
+    fn a_start_ends_when_the_games_launcher_is_closed_without_playing() {
+        let began = SystemTime::now();
+        let after = |seconds| began + Duration::from_secs(seconds);
+
+        let mut start = Start::new(began);
+        assert_eq!(start.outcome(Shown::Nothing, after(2)), None);
+        assert_eq!(start.outcome(Shown::Launcher, after(4)), None);
+        assert_eq!(start.outcome(Shown::Launcher, after(900)), None, "the launcher can stay open");
+        assert_eq!(start.outcome(Shown::Nothing, after(902)), None);
+        assert_eq!(start.outcome(Shown::Nothing, after(921)), None);
+        assert_eq!(start.outcome(Shown::Nothing, after(922)), Some(false));
+
+        let mut start = Start::new(began);
+        assert_eq!(start.outcome(Shown::Launcher, after(2)), None);
+        assert_eq!(start.outcome(Shown::Nothing, after(4)), None);
+        assert_eq!(start.outcome(Shown::Game, after(6)), Some(true));
+
+        let mut start = Start::new(began);
+        assert_eq!(start.outcome(Shown::Nothing, after(178)), None);
+        assert_eq!(start.outcome(Shown::Nothing, after(180)), Some(false));
+    }
 
     #[test]
     fn a_crashed_session_is_remembered_until_dismissed() {
