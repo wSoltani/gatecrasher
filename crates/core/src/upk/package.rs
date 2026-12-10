@@ -398,8 +398,7 @@ fn string(reader: &mut Reader) -> Result<String> {
     let length = reader.i32()?;
     let text: String = if length < 0 {
         let units = reader.take(length.unsigned_abs() as usize * 2)?;
-        let units: Vec<u16> =
-            units.chunks_exact(2).map(|pair| u16::from_le_bytes([pair[0], pair[1]])).collect();
+        let units: Vec<u16> = units.as_chunks::<2>().0.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
         String::from_utf16_lossy(&units)
     } else {
         reader.take(length as usize)?.iter().map(|byte| char::from(*byte)).collect()
