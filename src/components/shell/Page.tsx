@@ -4,7 +4,9 @@ import { cn } from "@/lib/cn";
 
 export function Page({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <main className={cn("flex min-w-0 flex-1 flex-col gap-4 overflow-hidden p-5", className)}>
+    <main
+      className={cn("@container flex min-w-0 flex-1 flex-col gap-4 overflow-hidden p-5", className)}
+    >
       {children}
     </main>
   );

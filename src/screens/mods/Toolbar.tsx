@@ -65,73 +65,75 @@ export function Toolbar({ mods, problems, disabled = false, onRescan }: ToolbarP
   const hasMore = sources.length > 1 || categories.length > 0 || tags.length > 0;
 
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
       <SearchField
         label="Search mods"
-        className="w-[220px]"
+        className="w-[220px] @max-[700px]:w-auto @max-[700px]:grow"
         value={filters.search}
         onValueChange={(search) => setFilters({ search })}
       />
-      {stateChip("all", `All ${mods.length}`)}
-      {stateChip("on", "On")}
-      {stateChip("off", "Off")}
-      {stateChip("problems", problems > 0 ? `Problems ${problems}` : "Problems")}
-      {hasMore && (
-        <Menu
-          width={240}
-          trigger={
-            <Chip active={extra > 0} trailingIcon={CaretDown} disabled={disabled}>
-              {extra > 0 ? `More filters ${extra}` : "More filters"}
-            </Chip>
-          }
-        >
-          <div className="max-h-[420px] overflow-y-auto">
-            {sources.length > 1 && (
-              <MenuGroup label="Source">
-                {sources.map((source: Source) => (
-                  <MenuCheckboxItem
-                    key={source}
-                    checked={filters.sources.includes(source)}
-                    onCheckedChange={(on) =>
-                      setFilters({ sources: toggled(filters.sources, source, on) })
-                    }
-                  >
-                    {sourceName(source)}
-                  </MenuCheckboxItem>
-                ))}
-              </MenuGroup>
-            )}
-            {categories.length > 0 && (
-              <MenuGroup label="Category">
-                {categories.map((category) => (
-                  <MenuCheckboxItem
-                    key={category}
-                    checked={filters.categories.includes(category)}
-                    onCheckedChange={(on) =>
-                      setFilters({ categories: toggled(filters.categories, category, on) })
-                    }
-                  >
-                    {category}
-                  </MenuCheckboxItem>
-                ))}
-              </MenuGroup>
-            )}
-            {tags.length > 0 && (
-              <MenuGroup label="Tag">
-                {tags.map((tag) => (
-                  <MenuCheckboxItem
-                    key={tag}
-                    checked={filters.tags.includes(tag)}
-                    onCheckedChange={(on) => setFilters({ tags: toggled(filters.tags, tag, on) })}
-                  >
-                    {tag}
-                  </MenuCheckboxItem>
-                ))}
-              </MenuGroup>
-            )}
-          </div>
-        </Menu>
-      )}
+      <div className="flex items-center gap-2 @max-[700px]:order-last @max-[700px]:basis-full">
+        {stateChip("all", `All ${mods.length}`)}
+        {stateChip("on", "On")}
+        {stateChip("off", "Off")}
+        {stateChip("problems", problems > 0 ? `Problems ${problems}` : "Problems")}
+        {hasMore && (
+          <Menu
+            width={240}
+            trigger={
+              <Chip active={extra > 0} trailingIcon={CaretDown} disabled={disabled}>
+                {extra > 0 ? `More filters ${extra}` : "More filters"}
+              </Chip>
+            }
+          >
+            <div className="max-h-[420px] overflow-y-auto">
+              {sources.length > 1 && (
+                <MenuGroup label="Source">
+                  {sources.map((source: Source) => (
+                    <MenuCheckboxItem
+                      key={source}
+                      checked={filters.sources.includes(source)}
+                      onCheckedChange={(on) =>
+                        setFilters({ sources: toggled(filters.sources, source, on) })
+                      }
+                    >
+                      {sourceName(source)}
+                    </MenuCheckboxItem>
+                  ))}
+                </MenuGroup>
+              )}
+              {categories.length > 0 && (
+                <MenuGroup label="Category">
+                  {categories.map((category) => (
+                    <MenuCheckboxItem
+                      key={category}
+                      checked={filters.categories.includes(category)}
+                      onCheckedChange={(on) =>
+                        setFilters({ categories: toggled(filters.categories, category, on) })
+                      }
+                    >
+                      {category}
+                    </MenuCheckboxItem>
+                  ))}
+                </MenuGroup>
+              )}
+              {tags.length > 0 && (
+                <MenuGroup label="Tag">
+                  {tags.map((tag) => (
+                    <MenuCheckboxItem
+                      key={tag}
+                      checked={filters.tags.includes(tag)}
+                      onCheckedChange={(on) => setFilters({ tags: toggled(filters.tags, tag, on) })}
+                    >
+                      {tag}
+                    </MenuCheckboxItem>
+                  ))}
+                </MenuGroup>
+              )}
+            </div>
+          </Menu>
+        )}
+      </div>
       <span className="ml-auto flex items-center gap-1">
         <Menu
           width={180}

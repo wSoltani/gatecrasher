@@ -116,9 +116,11 @@ export const ModRow = memo(function ModRow({
         </span>
       ) : (
         <>
-          {mod.broken && <Tag tone="warn">Broken here</Tag>}
-          <Tag>{sourceName(mod.source)}</Tag>
-          {mod.requiresXpack && <Tag>WotC</Tag>}
+          <span className="flex items-center gap-3.5 @max-[700px]:hidden">
+            {mod.broken && <Tag tone="warn">Broken here</Tag>}
+            <Tag>{sourceName(mod.source)}</Tag>
+            {mod.requiresXpack && <Tag>WotC</Tag>}
+          </span>
           <span className="flex" onClick={(event) => event.stopPropagation()}>
             <Switch
               label={mod.title}
