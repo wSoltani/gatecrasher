@@ -34,7 +34,7 @@ pub const CORE_MODS: [CoreMod; 3] = [
     CoreMod {
         dlc_name: "DLC2CommunityHighlander",
         name: "Highlander for Alien Hunters",
-        summary: "Highlander support for the Alien Hunters DLC",
+        summary: "For mods that change the Alien Hunters DLC",
         repo: "X2CommunityCore/X2WOTCCommunityHighlander",
         edition: Edition::Wotc,
     },
