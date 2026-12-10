@@ -25,10 +25,10 @@ pub use self::mods::{Library, Outcome, ProfileRef};
 pub use self::play::PlayState;
 pub use self::profiles::{ProfileFile, ProfileFileMod};
 use crate::error::{Error, Result};
-use crate::game::{self, Game};
+use crate::game::{self, Game, Store};
 use crate::library::SizeCache;
 use crate::storage::{Change, Settings, Storage, Undo, now};
-use crate::{launch, modlist};
+use crate::{launch, launcher_list, modlist};
 
 /// News the interface hears about without asking.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -98,6 +98,8 @@ impl DataDirs {
 pub struct App {
     storage: Storage,
     dirs: DataDirs,
+    /// Where the game's own launcher keeps its ticked mods.
+    launcher_list: Option<PathBuf>,
     emit: Box<dyn Fn(Event) + Send + Sync>,
     /// Held by every operation that changes game files, so two never interleave.
     writes: Mutex<()>,
@@ -111,12 +113,21 @@ pub struct App {
 
 impl App {
     pub fn open(data_dir: &Path, emit: impl Fn(Event) + Send + Sync + 'static) -> Result<Arc<Self>> {
+        Self::open_with(data_dir, launcher_list::file(), emit)
+    }
+
+    fn open_with(
+        data_dir: &Path,
+        launcher_list: Option<PathBuf>,
+        emit: impl Fn(Event) + Send + Sync + 'static,
+    ) -> Result<Arc<Self>> {
         let dirs = DataDirs { root: data_dir.to_owned() };
         let storage = Storage::open(&dirs.database())?;
         let _ = fs::remove_dir_all(dirs.staging());
         let app = Self {
             storage,
             dirs,
+            launcher_list,
             emit: Box::new(emit),
             writes: Mutex::default(),
             sizes: SizeCache::default(),
@@ -191,11 +202,20 @@ impl App {
     fn write_enabled(&self, game: &Game, names: &[String]) -> Result<Option<i64>> {
         let backup = self.back_up(Some(game.id), &game.mod_options(), false)?;
         modlist::write_enabled(game, names)?;
+        self.tick_in_launcher(game, names)?;
         self.update_engine_ini(game)?;
         if let Some(profile) = self.storage.active_profile(game.id)? {
             self.storage.set_profile_mods(profile.id, names)?;
         }
         Ok(backup)
+    }
+
+    /// Epic starts the game through the game's own launcher, which turns on what is ticked there.
+    fn tick_in_launcher(&self, game: &Game, names: &[String]) -> Result<()> {
+        match &self.launcher_list {
+            Some(file) if game.store == Store::Epic => launcher_list::write(file, game.edition, names),
+            _ => Ok(()),
+        }
     }
 
     fn update_engine_ini(&self, game: &Game) -> Result<()> {
@@ -239,7 +259,8 @@ pub(crate) mod testing {
 
         fn of(fake: FakeGame) -> Self {
             let edition = fake.game.edition;
-            let app = App::open(&fake.folder.path().join("data"), |_| {}).unwrap();
+            let launcher_list = fake.folder.path().join("launcher").join("mod_data.xml");
+            let app = App::open_with(&fake.folder.path().join("data"), Some(launcher_list), |_| {}).unwrap();
             let game = app
                 .storage
                 .add_game(
@@ -264,6 +285,11 @@ pub(crate) mod testing {
 
         pub fn enabled(&self) -> Vec<String> {
             crate::modlist::read_enabled(&self.game).unwrap()
+        }
+
+        /// What the game's own launcher has ticked, as its file says it.
+        pub fn ticked_in_launcher(&self) -> Option<String> {
+            fs::read_to_string(self.app.launcher_list.as_ref()?).ok()
         }
     }
 }

@@ -81,6 +81,7 @@ impl App {
             let _writing = self.exclusive()?;
             let game = self.storage.game(game_id)?;
             self.update_engine_ini(&game)?;
+            self.tick_in_launcher(&game, &modlist::read_enabled(&game)?)?;
             if let Some(settings) = epic_settings(game.store) {
                 epic::set_launch_arguments(&settings, &launch::epic_arguments(&game.launch_options))?;
             }

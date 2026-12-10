@@ -355,6 +355,29 @@ mod tests {
     }
 
     #[test]
+    fn on_epic_a_switch_also_ticks_the_mod_in_the_games_launcher() {
+        let bench = Bench::epic(Edition::Wotc);
+        bench.fake.add_mod("ModA", "RequiresXPACK=true");
+
+        bench.app.set_enabled(bench.game.id, &[bench.key("ModA")], true).unwrap();
+        assert!(
+            bench.ticked_in_launcher().unwrap().contains("<EnabledWOTCMods>\r\n    <string>MODA</string>")
+        );
+
+        bench.app.set_enabled(bench.game.id, &[bench.key("ModA")], false).unwrap();
+        assert!(bench.ticked_in_launcher().unwrap().contains("<EnabledWOTCMods />"));
+    }
+
+    #[test]
+    fn other_stores_leave_the_games_launcher_alone() {
+        let bench = Bench::new(Edition::Wotc);
+        bench.fake.add_mod("ModA", "RequiresXPACK=true");
+
+        bench.app.set_enabled(bench.game.id, &[bench.key("ModA")], true).unwrap();
+        assert_eq!(bench.ticked_in_launcher(), None);
+    }
+
+    #[test]
     fn a_folder_outside_the_mod_folders_is_refused() {
         let bench = Bench::new(Edition::Wotc);
         let outside = bench.fake.folder.path().to_string_lossy().into_owned();
