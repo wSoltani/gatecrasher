@@ -339,10 +339,12 @@ type Job =
 
 function HighlanderCard({
   game,
+  installed,
   needing,
   onBusy,
 }: {
   game: Game;
+  installed: boolean;
   needing: number;
   onBusy: (busy: boolean) => void;
 }) {
@@ -432,13 +434,13 @@ function HighlanderCard({
             <span className="text-15 font-semibold text-fg">
               {job.state === "done"
                 ? `${name} is installed and on`
-                : `${needing} of your mods need${needing === 1 ? "s" : ""} the ${name}`}
+                : installed
+                  ? `${name} is installed`
+                  : needing > 0
+                    ? `${needing} of your mods need${needing === 1 ? "s" : ""} the ${name}`
+                    : `Most mods need the ${name}`}
             </span>
-            <span className="text-13 text-fg-muted">
-              {job.state === "done"
-                ? where
-                : `${where}. It’s free and comes from its GitHub releases.`}
-            </span>
+            <span className="text-13 text-fg-muted">{where}</span>
           </div>
         )}
         {job.state === "downloading" && (
@@ -450,12 +452,14 @@ function HighlanderCard({
             Cancel
           </Button>
         )}
-        {(job.state === "idle" || job.state === "failed") && (
+        {!installed && (job.state === "idle" || job.state === "failed") && (
           <Button icon={DownloadSimple} onClick={() => void start()}>
             Install from GitHub
           </Button>
         )}
-        {job.state === "done" && <CheckCircle size={20} className="shrink-0 text-accent" />}
+        {(installed || job.state === "done") && (
+          <CheckCircle size={20} className="shrink-0 text-accent" />
+        )}
       </div>
       {job.state === "failed" && <ErrorBlock>{job.message}</ErrorBlock>}
     </Panel>
@@ -479,24 +483,19 @@ export function HighlanderStep({
     );
   }
 
-  const missing = games.flatMap((game, index) => {
-    const finding = libraries[index]?.data?.findings.find(
-      (each) => each.check === "highlander" && !each.targetInstalled,
-    );
-    return finding ? [{ game, needing: finding.mods.length }] : [];
-  });
-
-  if (missing.length === 0) {
+  return games.map((game, index) => {
+    const library = libraries[index]?.data;
+    const highlander = highlanderOf(game.edition).toLowerCase();
     return (
-      <Panel className="flex items-center gap-2.5 px-4 py-3.5 text-14 text-fg">
-        <CheckCircle size={18} className="shrink-0 text-accent" />
-        Nothing to install. Your mods have what they need.
-      </Panel>
+      <HighlanderCard
+        key={game.id}
+        game={game}
+        installed={library?.mods.some((mod) => mod.dlcName.toLowerCase() === highlander) ?? false}
+        needing={library?.findings.find((each) => each.check === "highlander")?.mods.length ?? 0}
+        onBusy={onBusy}
+      />
     );
-  }
-  return missing.map(({ game, needing }) => (
-    <HighlanderCard key={game.id} game={game} needing={needing} onBusy={onBusy} />
-  ));
+  });
 }
 
 export const describeFound = (finder: Finder) =>
