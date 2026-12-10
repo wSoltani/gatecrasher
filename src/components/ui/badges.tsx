@@ -79,7 +79,7 @@ export function Chip({
       className={cn(
         "inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-13 leading-none whitespace-nowrap",
         active
-          ? "border-accent bg-accent-soft font-medium text-accent-fg"
+          ? "border-transparent bg-accent-selected font-medium text-accent-fg"
           : "border-line-2 bg-transparent font-normal text-fg-2 hover:bg-hover",
         className,
       )}

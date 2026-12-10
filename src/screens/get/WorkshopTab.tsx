@@ -260,7 +260,7 @@ function ResultCard({ card }: { card: Card }) {
         }
         status={
           <>
-            <WarningCircle size={16} className="mt-px shrink-0" />
+            <WarningCircle size={16} weight="fill" className="mt-px shrink-0" />
             <span data-selectable>{WORKSHOP_PROBLEMS[reason]}</span>
           </>
         }

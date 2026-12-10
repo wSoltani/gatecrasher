@@ -60,7 +60,7 @@ export function PrelaunchDialog({ open, onOpenChange, findings, onLaunch }: Prel
           key={finding.id}
           className="flex items-start gap-2.5 rounded-lg border border-line-2 p-3"
         >
-          <Warning size={18} className="mt-px shrink-0 text-warn" />
+          <Warning size={18} weight="fill" className="mt-px shrink-0 text-warn" />
           <div className="flex grow flex-col gap-2.5">
             <span className="text-14 leading-5 text-fg" data-selectable>
               {findingText(finding)}

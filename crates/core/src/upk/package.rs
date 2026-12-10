@@ -433,14 +433,15 @@ pub(crate) fn string_bytes(text: &str) -> Vec<u8> {
 }
 
 /// Whether a file that starts with these bytes can be a package the cooker made. A package
-/// compressed as a whole doesn't say until it is unpacked, so it counts.
+/// compressed as a whole doesn't say until it is unpacked, so it counts. Such a file has a block
+/// size, a multiple of 65,536, where a summary of any version of the mod tools has its version.
 pub fn may_be_cooked(start: &[u8]) -> bool {
     let mut reader = Reader::new(start);
     let flags = (|| {
         if reader.u32()? != TAG {
             return Ok(0);
         }
-        if reader.u32()? != VERSION {
+        if reader.u32()? & 0xFFFF == 0 {
             return Ok(COOKED);
         }
         reader.u32()?;
@@ -659,5 +660,12 @@ mod tests {
         assert!(may_be_cooked(&chunked(&cooked, 64)));
         assert!(may_be_cooked(&[0xC1, 0x83, 0x2A, 0x9E, 0, 0, 2, 0]));
         assert!(!may_be_cooked(b"not a package") && !may_be_cooked(&cooked[..20]));
+
+        let older = |mut package: Vec<u8>| {
+            package[4..8].copy_from_slice(&(845_u32 | 98 << 16).to_le_bytes());
+            package
+        };
+        assert!(!may_be_cooked(&older(plain)));
+        assert!(may_be_cooked(&older(cooked)));
     }
 }

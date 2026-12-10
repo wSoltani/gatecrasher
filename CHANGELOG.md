@@ -3,6 +3,17 @@
 The release workflow publishes the notes under a version's heading, and the app shows them
 before it updates.
 
+## 1.0.0-beta.7
+
+Look:
+
+- Warning and error icons are filled, and the text beside them has the normal text colour. Thin amber outlines and letters looked ragged on dark, most of all on displays scaled to 125%.
+- The selected filter is filled and has no bright outline.
+
+Epic:
+
+- Checks no longer reports package files that older versions of the mod tools saved as files it couldn't read. They aren't cooked, so the texture check has nothing to look at in them.
+
 ## 1.0.0-beta.6
 
 Usage data:

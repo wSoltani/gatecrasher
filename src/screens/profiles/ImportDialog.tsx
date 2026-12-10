@@ -38,14 +38,11 @@ function ModTable({ mods }: { mods: ProfileFile["mods"] }) {
               <span className="text-12 text-fg-muted">No Workshop ID</span>
             )}
           </span>
-          <span
-            role="cell"
-            className={`flex items-center gap-1.5 text-13 ${mod.installed ? "text-fg-2" : "text-warn-fg"}`}
-          >
+          <span role="cell" className="flex items-center gap-1.5 text-13 text-fg-2">
             {mod.installed ? (
               <CheckCircle size={16} className="shrink-0 text-accent" />
             ) : (
-              <Warning size={16} className="shrink-0 text-warn" />
+              <Warning size={16} weight="fill" className="shrink-0 text-warn" />
             )}
             {mod.installed ? "Installed" : "Missing"}
           </span>

@@ -154,7 +154,7 @@ export function FindStep({ finder }: { finder: Finder }) {
             </Button>
           </div>
           <div role="alert" className="flex items-start gap-1.5 text-13 leading-[18px] text-danger">
-            <WarningCircle size={14} className="mt-0.5 shrink-0" />
+            <WarningCircle size={14} weight="fill" className="mt-0.5 shrink-0" />
             <span>{folder.message}</span>
           </div>
         </div>
@@ -254,7 +254,7 @@ export function WritingStep({
                 </span>
               ) : (
                 <span className="flex items-center gap-2 text-14 text-danger">
-                  <WarningCircle size={18} className="shrink-0" />
+                  <WarningCircle size={18} weight="fill" className="shrink-0" />
                   Couldn’t write
                 </span>
               )}

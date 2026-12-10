@@ -124,6 +124,7 @@ function FindingCard({
     <div className="flex gap-3 rounded-lg border border-line-2 bg-sidebar px-4 py-3.5">
       <Glyph
         size={18}
+        weight="fill"
         className={`mt-px shrink-0 ${finding.blocking ? "text-danger" : "text-warn"}`}
       />
       <div className="flex min-w-0 grow flex-col gap-2.5">

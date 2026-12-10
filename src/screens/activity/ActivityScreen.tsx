@@ -83,7 +83,7 @@ function Row({
           tone === "accent" ? "text-accent" : tone === "danger" ? "text-danger" : "text-fg-muted",
         )}
       >
-        <Glyph size={16} />
+        <Glyph size={16} weight={tone === "danger" ? "fill" : "regular"} />
       </span>
       <div className="flex min-w-0 grow flex-col gap-1" data-selectable>
         <span className="text-14 text-fg">{text}</span>

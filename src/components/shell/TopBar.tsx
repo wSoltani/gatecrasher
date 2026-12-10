@@ -26,9 +26,9 @@ function StatusLine() {
       {problems > 0 ? (
         <Link
           to="/checks"
-          className="flex h-7 shrink-0 items-center gap-[5px] font-medium text-warn-fg hover:underline"
+          className="flex h-7 shrink-0 items-center gap-[5px] font-medium text-fg hover:underline"
         >
-          <Warning size={16} className="shrink-0" />
+          <Warning size={16} weight="fill" className="shrink-0 text-warn" />
           <span className="cap">{plural(problems, "problem")}</span>
         </Link>
       ) : (

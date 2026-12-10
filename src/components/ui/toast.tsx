@@ -38,7 +38,11 @@ function ToastList() {
         toast={item}
         className="flex min-h-[52px] w-[380px] items-center gap-2.5 rounded-lg border border-line-3 bg-raised py-2 pr-2 pl-3.5 shadow-overlay transition-[opacity,translate] duration-150 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-1 data-[starting-style]:opacity-0"
       >
-        <Glyph size={18} className={cn("shrink-0", iconTones[tone])} />
+        <Glyph
+          size={18}
+          weight={tone === "success" ? "regular" : "fill"}
+          className={cn("shrink-0", iconTones[tone])}
+        />
         <BaseToast.Title
           className="m-0 grow text-14 leading-5 font-normal text-fg"
           data-selectable

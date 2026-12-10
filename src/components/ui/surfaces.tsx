@@ -32,7 +32,11 @@ export function Bar({
         barTones[tone].surface,
       )}
     >
-      <Glyph size={18} className={cn("shrink-0", barTones[tone].icon)} />
+      <Glyph
+        size={18}
+        weight={tone === "neutral" ? "regular" : "fill"}
+        className={cn("shrink-0", barTones[tone].icon)}
+      />
       <span className="grow text-14 leading-5 text-fg" data-selectable>
         {children}
       </span>
@@ -177,14 +181,12 @@ export function ProblemText({
 }) {
   const Glyph = tone === "warn" ? Warning : WarningCircle;
   return (
-    <span
-      className={cn(
-        "flex items-center gap-1 text-12 leading-4",
-        tone === "warn" ? "text-warn-fg" : "text-danger",
-        className,
-      )}
-    >
-      <Glyph size={14} className="shrink-0" />
+    <span className={cn("flex items-center gap-1 text-12 leading-4 text-fg-2", className)}>
+      <Glyph
+        size={14}
+        weight="fill"
+        className={cn("shrink-0", tone === "warn" ? "text-warn" : "text-danger")}
+      />
       <span className="truncate">{children}</span>
     </span>
   );
@@ -195,7 +197,7 @@ export function ErrorBlock({ actions, children }: { actions?: ReactNode; childre
   return (
     <div role="alert" className="flex flex-col gap-2.5 rounded-md bg-danger-soft p-3">
       <div className="flex items-start gap-2.5">
-        <WarningCircle size={18} className="mt-px shrink-0 text-danger" />
+        <WarningCircle size={18} weight="fill" className="mt-px shrink-0 text-danger" />
         <span className="grow text-14 leading-5 text-fg" data-selectable>
           {children}
         </span>

@@ -30,7 +30,7 @@ const WITNESS: &str = "Engine";
 /// such a package while this file is there.
 const SIZE_SUFFIX: &str = ".uncompressed_size";
 /// Changes whenever a look finds out more than before, so earlier results are looked at again.
-const LOOK: &str = "2";
+const LOOK: &str = "3";
 
 /// What a look at a mod's packages found, and the state of the files it was found in.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -297,6 +297,9 @@ mod tests {
         fs::write(cooked.join("Map.UMAP"), mod_package(true)).unwrap();
         fs::write(cooked.join("Map.UMAP.uncompressed_size"), "1").unwrap();
         fs::write(folder.path().join("Content/Uncooked.upk"), uncooked_package()).unwrap();
+        let mut older = uncooked_package();
+        older[4..8].copy_from_slice(&(845_u32 | 98 << 16).to_le_bytes());
+        fs::write(folder.path().join("Content/Older.upk"), older).unwrap();
         fs::write(folder.path().join("Content/Broken.upk"), &mod_package(false)[..300]).unwrap();
         fs::write(folder.path().join("Readme.txt"), "upk").unwrap();
 
