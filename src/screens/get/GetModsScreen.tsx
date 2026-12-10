@@ -86,10 +86,10 @@ export function GetModsScreen() {
         <TabPanel value="workshop" className="flex flex-col">
           <WorkshopTab />
         </TabPanel>
-        <TabPanel value="nexus" className="overflow-y-auto">
+        <TabPanel value="nexus" className="-mx-2 overflow-y-auto px-2">
           <NexusTab />
         </TabPanel>
-        <TabPanel value="core" className="overflow-y-auto">
+        <TabPanel value="core" className="-mx-2 overflow-y-auto px-2">
           <CoreModsTab />
         </TabPanel>
         <TabPanel value="file">

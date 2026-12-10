@@ -57,7 +57,7 @@ export function SettingsScreen() {
             </NavLink>
           ))}
         </nav>
-        <PageScroll className="mx-0 px-0 pr-5">
+        <PageScroll className="mr-0 -ml-1.5 pr-5 pl-1.5">
           <section className="flex max-w-[760px] flex-col gap-5">
             <SectionTitle>{section.label}</SectionTitle>
             <Body />
