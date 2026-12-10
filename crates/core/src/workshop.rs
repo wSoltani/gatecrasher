@@ -42,6 +42,14 @@ pub enum Problem {
     DailyLimit,
     #[error("GGNetwork needs an account for this item")]
     NeedsAccount,
+    #[error("this Workshop item is too big for GGNetwork")]
+    TooBig,
+    #[error("GGNetwork does not offer this Workshop item")]
+    Refused,
+    #[error("GGNetwork does not offer items with adult content")]
+    AdultContent,
+    #[error("GGNetwork offers this Workshop item to paying members only")]
+    MembersOnly,
     #[error("GGNetwork is not responding")]
     NotResponding,
 }
@@ -156,14 +164,19 @@ fn text(value: &Value) -> Option<String> {
 fn read_response(workshop_id: u64, response: &Value) -> std::result::Result<Item, Problem> {
     let field = |name: &str| response.get(name).and_then(text);
     let game = field("game");
+    let over_limit = field("error").is_some_and(|error| error.to_ascii_lowercase().contains("limit"));
     match field("result").as_deref() {
         Some("1") if game.as_deref() == Some(STEAM_APP_ID) => {}
-        Some("1" | "3") if game.is_some() => return Err(Problem::OtherGame),
-        Some("3") => return Err(Problem::NotFound),
+        Some("1") if game.is_some() => return Err(Problem::OtherGame),
+        _ if over_limit => return Err(Problem::DailyLimit),
+        Some("0") => return Err(Problem::NotFound),
+        Some("3") => return Err(Problem::OtherGame),
+        Some("4") => return Err(Problem::TooBig),
+        Some("5") => return Err(Problem::Refused),
         Some("10") => return Err(Problem::NeedsAccount),
-        _ if field("error").is_some_and(|error| error.to_ascii_lowercase().contains("limit")) => {
-            return Err(Problem::DailyLimit);
-        }
+        Some("11") => return Err(Problem::DailyLimit),
+        Some("12") => return Err(Problem::AdultContent),
+        Some("15") => return Err(Problem::MembersOnly),
         _ => return Err(Problem::NotResponding),
     }
     let ready = field("status").as_deref() == Some("1");
@@ -221,7 +234,8 @@ mod tests {
     #[test]
     fn maps_refusals_to_problems() {
         assert_eq!(read_response(1, &json!({"result":3,"game":440})), Err(Problem::OtherGame));
-        assert_eq!(read_response(1, &json!({"result":3})), Err(Problem::NotFound));
+        assert_eq!(read_response(1, &json!({"result":3})), Err(Problem::OtherGame));
+        assert_eq!(read_response(1, &json!({"result":1,"game":440,"name":"Hat"})), Err(Problem::OtherGame));
         assert_eq!(
             read_response(1, &json!({"result":10,"status":3,"error":"need login to account"})),
             Err(Problem::NeedsAccount)
@@ -230,6 +244,13 @@ mod tests {
             read_response(1, &json!({"result":5,"error":"Daily limit reached"})),
             Err(Problem::DailyLimit)
         );
+        assert_eq!(read_response(1, &json!({"result":0})), Err(Problem::NotFound));
+        assert_eq!(read_response(1, &json!({"result":4})), Err(Problem::TooBig));
+        assert_eq!(read_response(1, &json!({"result":5,"status":5})), Err(Problem::Refused));
+        assert_eq!(read_response(1, &json!({"result":11})), Err(Problem::DailyLimit));
+        assert_eq!(read_response(1, &json!({"result":12})), Err(Problem::AdultContent));
+        assert_eq!(read_response(1, &json!({"result":15})), Err(Problem::MembersOnly));
+        assert_eq!(read_response(1, &json!({"result":99})), Err(Problem::NotResponding));
         assert_eq!(read_response(1, &json!(null)), Err(Problem::NotResponding));
     }
 

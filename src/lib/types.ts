@@ -238,7 +238,15 @@ export interface InstallRequest {
 }
 
 export type WorkshopProblem =
-  "notFound" | "otherGame" | "dailyLimit" | "needsAccount" | "notResponding";
+  | "notFound"
+  | "otherGame"
+  | "dailyLimit"
+  | "needsAccount"
+  | "tooBig"
+  | "refused"
+  | "adultContent"
+  | "membersOnly"
+  | "notResponding";
 
 export interface WorkshopItem {
   workshopId: number;
