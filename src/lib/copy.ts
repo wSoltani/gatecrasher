@@ -1,0 +1,243 @@
+import { fileName, list, plural } from "./format";
+import type { Change, Check, ErrorReport, Finding, Fix, Mod, WorkshopProblem } from "./types";
+
+const KNOWN_NAMES: Record<string, string> = {
+  x2wotccommunityhighlander: "Community Highlander",
+  x2communityhighlander: "Community Highlander",
+  dlc2communityhighlander: "Highlander for Alien Hunters",
+  modconfigmenu: "Mod Config Menu",
+};
+
+/** A mod's title when it is installed, else the best name known for its DLC name. */
+export function nameOf(dlcName: string, mods: Mod[] = []): string {
+  const lowered = dlcName.toLowerCase();
+  return (
+    mods.find((mod) => mod.dlcName.toLowerCase() === lowered)?.title ??
+    KNOWN_NAMES[lowered] ??
+    dlcName
+  );
+}
+
+const titles = (finding: Finding) => finding.mods.map((mod) => mod.title);
+
+/** One finding as a sentence for the Checks screen and the pre-launch dialog. */
+export function findingText(finding: Finding): string {
+  const names = titles(finding);
+  const target = finding.target ? nameOf(finding.target) : "";
+  const count = names.length;
+  switch (finding.check) {
+    case "highlander": {
+      const who = count === 1 ? `${names[0]} needs` : `${plural(count, "mod")} need`;
+      return `${who} the ${target}, which ${finding.targetInstalled ? "is off" : "isn’t installed"}`;
+    }
+    case "missingRequired":
+      return `${names[0]} needs ${target}, which ${finding.targetInstalled ? "is off" : "isn’t installed"}`;
+    case "incompatible":
+      return `${list(names)} can’t run together`;
+    case "wrongGame":
+      return `${names[0]} is built for War of the Chosen but is on in the base game`;
+    case "duplicate":
+      return `${count === 2 ? "Two" : count} copies of ${finding.target}`;
+    case "classClash":
+      return `${list(names)} ${count === 2 ? "both" : "all"} replace ${finding.target}`;
+    case "runOrderCycle":
+      return `${list(names)} each ask to run after another`;
+    case "missingFlag":
+      return count === 1
+        ? `${names[0]} lacks RequiresXPACK=true`
+        : `${plural(count, "mod")} in War of the Chosen lack RequiresXPACK=true`;
+  }
+}
+
+/** The short problem line under a mod's name in the list. */
+export function rowProblem(finding: Finding, mod: Mod): string {
+  const others = finding.mods.filter((other) => other.key !== mod.key).map((other) => other.title);
+  const target = finding.target ? nameOf(finding.target) : "";
+  switch (finding.check) {
+    case "highlander":
+      return `Needs ${target}`;
+    case "missingRequired":
+      return `Needs ${target}, which ${finding.targetInstalled ? "is off" : "isn’t installed"}`;
+    case "incompatible":
+      return `Can’t run with ${list(others)}`;
+    case "wrongGame":
+      return "Built for War of the Chosen";
+    case "duplicate":
+      return "Installed twice";
+    case "classClash":
+      return `Clashes with ${list(others)}`;
+    case "runOrderCycle":
+      return `Run order loops with ${list(others)}`;
+    case "missingFlag":
+      return "Lacks RequiresXPACK=true";
+  }
+}
+
+/** The extra line under a finding that needs one. */
+export function findingDetail(finding: Finding, mods: Mod[]): string | null {
+  switch (finding.check) {
+    case "classClash":
+      return "Only one of them can take effect. Turn one off.";
+    case "runOrderCycle": {
+      const rules = finding.order.map(
+        ([first, second]) => `${nameOf(second, mods)} runs after ${nameOf(first, mods)}.`,
+      );
+      return `${rules.join(" ")} Ask the authors, or turn one of them off.`;
+    }
+    case "duplicate": {
+      const copies = finding.mods.map((copy) => {
+        const found = mods.find((mod) => mod.key === copy.key);
+        return found?.version
+          ? `${found.folder} (${found.version})`
+          : (found?.folder ?? copy.title);
+      });
+      return `Copies in ${list(copies)}.`;
+    }
+    case "missingFlag":
+      return "Without it, the game may load them in the base game too.";
+    default:
+      return null;
+  }
+}
+
+/** What a fix did, for the toast that offers Undo. */
+export function fixDone(fix: Fix, finding: Finding): string {
+  switch (fix.kind) {
+    case "turnOn":
+      return `Turned on ${fix.title}`;
+    case "turnOff":
+      return `Turned off ${fix.title}`;
+    case "keepCopy":
+      return `Kept one copy of ${finding.target ?? "the mod"}`;
+    case "addFlag":
+      return `Added RequiresXPACK=true to ${plural(fix.keys.length, "mod")}`;
+    case "installCore":
+    case "find":
+      return "";
+  }
+}
+
+export const CHECK_TITLES: Record<Check, string> = {
+  highlander: "Community Highlander",
+  missingRequired: "Missing required mod",
+  incompatible: "Incompatible mods",
+  wrongGame: "Wrong game",
+  duplicate: "Duplicate IDs",
+  classClash: "Class-override clash",
+  runOrderCycle: "Run-order cycle",
+  missingFlag: "RequiresXPACK missing",
+};
+
+/** What a check says when it finds nothing. */
+export const CHECK_PASSED: Record<Check, string> = {
+  highlander: "Community Highlander is installed and on",
+  missingRequired: "Required mods are on",
+  incompatible: "No incompatible mods on",
+  wrongGame: "Every mod on is for this game",
+  duplicate: "No duplicate mod IDs",
+  classClash: "No class-override clashes",
+  runOrderCycle: "Run order has no cycles",
+  missingFlag: "Every WotC mod has RequiresXPACK",
+};
+
+export function fixLabel(fix: Fix, finding?: Finding): string {
+  switch (fix.kind) {
+    case "turnOn":
+      return `Turn on ${fix.title}`;
+    case "turnOff":
+      return `Turn off ${fix.title}`;
+    case "installCore":
+      return "Install from GitHub";
+    case "find":
+      return `Find ${nameOf(fix.name)}`;
+    case "keepCopy":
+      return `Keep ${fileName(fix.folder)}`;
+    case "addFlag":
+      return fix.keys.length === 1
+        ? "Add it"
+        : `Add it to all ${finding?.mods.length ?? fix.keys.length}`;
+  }
+}
+
+function countOrName(mods: string[]): string {
+  return mods.length === 1 ? (mods[0] ?? "") : plural(mods.length, "mod");
+}
+
+/** A change as a past-tense result, for toasts and the Activity list. */
+export function changeText(change: Change): string {
+  switch (change.kind) {
+    case "installed":
+      return change.mods.length === 1
+        ? `${change.mods[0]} installed`
+        : `Installed ${plural(change.mods.length, "mod")}`;
+    case "removed":
+      return `Removed ${countOrName(change.mods)}`;
+    case "restored":
+      return `Restored ${countOrName(change.mods)}`;
+    case "turnedOn":
+      return `Turned on ${countOrName(change.mods)}`;
+    case "turnedOff":
+      return `Turned off ${countOrName(change.mods)}`;
+    case "flagAdded":
+      return `Added RequiresXPACK=true to ${countOrName(change.mods)}`;
+    case "profileSwitched":
+      return `Switched to ${change.to}`;
+    case "profileDeleted":
+      return `Deleted profile ${change.name}`;
+    case "profileImported":
+      return `Imported profile ${change.name}`;
+    case "downloaded":
+      return `Downloaded ${change.name}`;
+    case "duplicateResolved":
+      return `Kept one copy of ${change.kept}`;
+    case "configSaved":
+      return `Saved ${fileName(change.file)} of ${change.title}`;
+    case "configRestored":
+      return `Restored ${fileName(change.file)} of ${change.title}`;
+    case "backupRestored":
+      return `Restored ${fileName(change.file)} from a backup`;
+    case "recycleEmptied":
+      return `Emptied the recycle area (${plural(change.mods, "mod")})`;
+  }
+}
+
+export const WORKSHOP_PROBLEMS: Record<WorkshopProblem, string> = {
+  notFound: "No Workshop item with this ID. Check the link.",
+  otherGame: "This Workshop item isn’t an XCOM 2 mod. Check the link.",
+  dailyLimit:
+    "GGNetwork’s daily limit is reached. Try again tomorrow, or get the zip another way and drop it here.",
+  needsAccount: "GGNetwork doesn’t have this mod ready. Get the zip another way and drop it here.",
+  notResponding:
+    "GGNetwork isn’t responding. Try again in a few minutes, or get the zip another way and drop it here.",
+};
+
+/** What happened and what to do next, for an error the core reported. */
+export function errorText(report: ErrorReport): string {
+  switch (report.kind) {
+    case "accessDenied":
+      return `Windows wouldn’t let Gatecrasher change ${report.subject ?? "that file"}. Close programs using it, or check that it isn’t read-only.`;
+    case "gameRunning":
+      return "XCOM 2 is running. Close the game, then try again.";
+    case "archive":
+      return "Gatecrasher can’t open this archive. It may be damaged or incomplete; download it again.";
+    case "noMod":
+      return "This archive has no XCOM 2 mod in it. Check that it holds a folder with a .XComMod file.";
+    case "notAGameFolder":
+      return "No XCom2.exe in this folder. Choose the folder that contains Binaries.";
+    case "badLink":
+      return "That isn’t a Workshop link. Paste the mod’s Steam page link or its number, such as 1134256495.";
+    case "network":
+      return "Gatecrasher couldn’t reach the server. Check your connection and try again.";
+    case "workshop":
+      return WORKSHOP_PROBLEMS.notResponding;
+    case "cancelled":
+      return "Cancelled";
+    case "notFound":
+      return `${report.subject ?? "That"} was not found.`;
+    case "invalid":
+      return report.subject ?? report.message;
+    case "io":
+    case "internal":
+      return `Something went wrong: ${report.message}`;
+  }
+}

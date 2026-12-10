@@ -1,0 +1,81 @@
+name: Release
+
+# Pushing a tag such as v1.0.0 builds the signed Windows installer and publishes it.
+# A tag with a suffix, such as v1.1.0-beta.1, goes to the beta channel only.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag against the version
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          crate="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          if [ "v$version" != "$TAG" ] || [ "$crate" != "$version" ]; then
+            echo "::error::Tag $TAG, package.json $version and Cargo.toml $crate must be the same version."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Read the release notes
+        id: notes
+        shell: bash
+        run: |
+          notes="$(awk -v heading="## $VERSION" '$0 == heading {found = 1; next} /^## / {found = 0} found' CHANGELOG.md)"
+          if [ -z "$(echo "$notes" | tr -d '[:space:]')" ]; then
+            echo "::error::CHANGELOG.md has no notes under '## $VERSION'."
+            exit 1
+          fi
+          {
+            echo "body<<END_OF_NOTES"
+            echo "$notes"
+            echo "END_OF_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Gatecrasher ${{ env.VERSION }}
+          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseDraft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true
+
+      # The beta channel reads its update file from one fixed release, so every version,
+      # stable or beta, replaces the file there.
+      - name: Point the beta channel at this version
+        shell: bash
+        run: |
+          gh release download "$TAG" --pattern latest.json --dir channel
+          if ! gh release view beta-channel > /dev/null 2>&1; then
+            gh release create beta-channel --prerelease --target "$GITHUB_SHA" \
+              --title "Beta channel" \
+              --notes "Holds the update file the beta channel reads. There is nothing to download here."
+          fi
+          gh release upload beta-channel channel/latest.json --clobber
