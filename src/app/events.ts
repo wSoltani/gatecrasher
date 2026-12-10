@@ -33,7 +33,9 @@ export function useCoreEvents() {
       if (event.type === "game") {
         if (event.gameId !== game.id) return;
         setPlay(event.state === "stopped" ? "idle" : event.state);
-        if (event.state !== "starting") void refresh();
+        if (event.state === "starting") return;
+        // The game's own launcher can change which mods are on; the game writes that down as it starts.
+        void refresh().then(() => client.invalidateQueries({ queryKey: libraryKey(game.id) }));
         return;
       }
       if (event.type === "library") {
