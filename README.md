@@ -40,7 +40,7 @@ players have, and it works for Steam copies too.
 
 ## Status
 
-Version 0.1.0 is the first complete build. No installer has been published yet.
+Version 1.0.0-beta.1 is the first complete build. No installer has been published yet.
 
 - The core logic has automated tests. The app has not yet been tested by players.
 - The Epic copy is the one the maintainer owns and tests. Steam and GOG support follows the
