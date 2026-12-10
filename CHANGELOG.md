@@ -3,6 +3,13 @@
 The release workflow publishes the notes under a version's heading, and the app shows them
 before it updates.
 
+## 1.0.0-beta.6
+
+Epic:
+
+- Checks names the package files of a mod that it couldn't read. Such a file used to be skipped without a word, so a mod could pass the texture check with files nobody had looked at.
+- When every file was read, Checks says how many.
+
 ## 1.0.0-beta.5
 
 Workshop:
