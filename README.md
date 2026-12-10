@@ -1,3 +1,5 @@
+<img src="docs/gatecrasher-logo.png" alt="Gatecrasher logo" width="160" />
+
 # Gatecrasher
 
 Gatecrasher is a mod manager for XCOM 2 and War of the Chosen on Windows. It works with copies

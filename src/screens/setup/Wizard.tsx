@@ -1,7 +1,7 @@
 import { ArrowLeft } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 
-import { Logo } from "@/components/shell/Sidebar";
+import { Logo } from "@/components/shell/Logo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 

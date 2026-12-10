@@ -17,23 +17,7 @@ import { Count, Kbd } from "@/components/ui/badges";
 import { cn } from "@/lib/cn";
 
 import { GameSwitch } from "./GameSwitch";
-
-export function Logo({ size = 28 }: { size?: number }) {
-  return (
-    <div className="flex h-8 items-center gap-2.5 px-1.5">
-      <div
-        aria-hidden
-        style={{ width: size, height: size }}
-        className="flex items-center justify-center rounded-md bg-accent font-display text-18 leading-none font-bold text-on-accent"
-      >
-        <span className="cap">G</span>
-      </div>
-      <span className="font-display text-20 leading-none font-bold tracking-[0.01em] text-fg">
-        Gatecrasher
-      </span>
-    </div>
-  );
-}
+import { Logo } from "./Logo";
 
 function NavItem({
   to,

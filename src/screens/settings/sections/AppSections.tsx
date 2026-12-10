@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useApp } from "@/app/context";
 import { showError } from "@/app/library";
 import { useUi } from "@/app/store";
+import { Mark } from "@/components/shell/Logo";
 import { Button } from "@/components/ui/button";
 import { Radio, RadioGroup } from "@/components/ui/choice";
 import { Switch } from "@/components/ui/switch";
@@ -166,12 +167,7 @@ export function AboutSection() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3.5">
-        <span
-          aria-hidden
-          className="flex size-12 items-center justify-center rounded-lg bg-accent font-display text-30 leading-none font-bold text-on-accent"
-        >
-          <span className="cap">G</span>
-        </span>
+        <Mark size={60} />
         <div className="flex flex-col gap-1.5">
           <span className="font-display text-24 leading-none font-bold text-fg">
             Gatecrasher {version}
