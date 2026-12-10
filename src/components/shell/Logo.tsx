@@ -19,7 +19,7 @@ export function Logo() {
   return (
     <div className="flex h-8 items-center gap-2.5 px-1.5">
       <Mark size={30} />
-      <span className="font-display text-20 leading-none font-bold tracking-[0.01em] text-fg">
+      <span className="cap font-display text-20 leading-none font-bold tracking-[0.01em] text-fg">
         Gatecrasher
       </span>
     </div>
