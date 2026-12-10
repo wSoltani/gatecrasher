@@ -16,6 +16,7 @@ use crate::install::{
 use crate::library::{self, highlander};
 use crate::modinfo::{self, ModInfo};
 use crate::storage::{Change, Source, Undo, now};
+use crate::texture_cache::{self, Checked};
 use crate::{launch, modlist};
 
 /// The folder beside a game's mods where an install unpacks, so the finished mod moves into
@@ -47,9 +48,17 @@ struct Arriving<'plan> {
     staged: PathBuf,
 }
 
+/// What staging an install leaves besides the unpacked mods.
+struct Staged {
+    /// The kept archive and its size.
+    archive: Option<(PathBuf, u64)>,
+    /// What a look at each arriving mod's packages found, in the order the mods arrive.
+    textures: Vec<Option<Checked>>,
+}
+
 /// The mods of one install that go into the same game.
 struct Batch<'plan> {
-    arriving: Vec<&'plan Arriving<'plan>>,
+    arriving: Vec<(&'plan Arriving<'plan>, Option<Checked>)>,
     /// Recycle entries of the copies this install replaced.
     replaced: Vec<i64>,
     /// The mods that were on before the install touched anything.
@@ -270,14 +279,9 @@ impl App {
         Progress::new(total, Arc::clone(&plan.stop), tell)
     }
 
-    /// Unpacks the chosen mods beside their games. Nothing the game reads has changed when
-    /// this stops or fails.
-    fn stage(
-        &self,
-        request: &InstallRequest,
-        plan: &Plan,
-        arriving: &[Arriving],
-    ) -> Result<Option<(PathBuf, u64)>> {
+    /// Unpacks the chosen mods beside their games and looks at where their packages expect the
+    /// game's textures. Nothing the game reads has changed when this stops or fails.
+    fn stage(&self, request: &InstallRequest, plan: &Plan, arriving: &[Arriving]) -> Result<Staged> {
         let total = arriving.iter().map(|each| each.candidate.size).sum();
         let kept = if plan.peeked.is_some() {
             let progress = self.step(&request.token, plan, InstallStep::Unpacking, total);
@@ -295,8 +299,23 @@ impl App {
             }
             None
         };
+        let textures = self.check_textures(request, plan, arriving)?;
         self.step(&request.token, plan, InstallStep::Finishing, 0);
-        Ok(kept)
+        Ok(Staged { archive: kept, textures })
+    }
+
+    fn check_textures(
+        &self,
+        request: &InstallRequest,
+        plan: &Plan,
+        arriving: &[Arriving],
+    ) -> Result<Vec<Option<Checked>>> {
+        if !arriving.iter().any(|each| each.target.arranges_textures_anew()) {
+            return Ok(vec![None; arriving.len()]);
+        }
+        let total = arriving.iter().map(|each| texture_cache::work(&each.staged)).sum();
+        let progress = self.step(&request.token, plan, InstallStep::Checking, total);
+        arriving.iter().map(|each| self.check_arriving(&each.target, &each.staged, &progress)).collect()
     }
 
     fn run_install(
@@ -309,11 +328,11 @@ impl App {
         if launch::is_running() {
             return Err(Error::GameRunning);
         }
-        let archive = self.stage(request, plan, arriving)?;
+        let Staged { archive, textures } = self.stage(request, plan, arriving)?;
         let _writing = self.exclusive()?;
 
         let mut batches: HashMap<i64, Batch> = HashMap::new();
-        for each in arriving {
+        for (each, textures) in arriving.iter().zip(textures) {
             let replaceable: Vec<_> = installed_copies(&each.target, &each.candidate.info.dlc_name)
                 .into_iter()
                 .filter(|(_, _, kind)| *kind != RootKind::Workshop)
@@ -321,14 +340,14 @@ impl App {
             let (replaced, enabled) = self.recycle(&each.target, &replaceable)?;
             let batch = batches.entry(each.target.id).or_insert_with(|| Batch::new(enabled));
             batch.replaced.extend(replaced);
-            batch.arriving.push(each);
+            batch.arriving.push((each, textures));
         }
 
         let mut activity = None;
         for (target_id, batch) in batches {
             let target = self.storage.game(target_id)?;
             let mut folders = Vec::new();
-            for each in &batch.arriving {
+            for (each, textures) in &batch.arriving {
                 let candidate = each.candidate;
                 let folder = free_path(&target.install_root().join(&candidate.info.dlc_name));
                 move_folder(&each.staged, &folder)?;
@@ -344,6 +363,7 @@ impl App {
                     meta.installed_at = Some(now());
                     meta.version.clone_from(&request.version);
                     meta.needs = None;
+                    meta.textures.clone_from(textures);
                 })?;
                 if let Some((stored, size)) = &archive {
                     self.storage.add_archive(target.id, &candidate.info.dlc_name, stored, *size)?;
@@ -358,7 +378,7 @@ impl App {
 
             let mut names = batch.enabled.clone();
             if request.turn_on {
-                for each in &batch.arriving {
+                for (each, _) in &batch.arriving {
                     let name = &each.candidate.info.dlc_name;
                     if !names.iter().any(|known| known.eq_ignore_ascii_case(name)) {
                         names.push(name.clone());
@@ -370,7 +390,7 @@ impl App {
             } else {
                 self.write_enabled(&target, &names)?
             };
-            let mods = batch.arriving.iter().map(|each| each.candidate.info.title.clone()).collect();
+            let mods = batch.arriving.iter().map(|(each, _)| each.candidate.info.title.clone()).collect();
             let undo = Undo::Install { folders, replaced: batch.replaced, mods: batch.enabled };
             let id = self.log(&target, Change::Installed { mods }, Some(undo), backup)?;
             if target_id == game_id || activity.is_none() {
@@ -378,7 +398,10 @@ impl App {
             }
             // A failure leaves the mod installed; Checks then offers the patch and says why.
             match self.patch_for_epic(&target) {
-                Ok(true) => drop(self.log(&target, Change::EpicPatched, None, None)?),
+                Ok(true) => {
+                    self.log(&target, Change::EpicPatched, None, None)?;
+                    self.textures.forget(target.id);
+                }
                 Ok(false) => {}
                 Err(error) => log::warn!("the Epic patch failed after an install: {error}"),
             }
@@ -572,6 +595,39 @@ mod tests {
             assert!(!mods.join("readme.txt").exists() && !mods.join(STAGING).exists());
             assert!(!bench.app.dirs.staging().join(&plan.token).exists());
         }
+    }
+
+    #[test]
+    fn an_epic_install_looks_at_the_packages_before_the_mod_moves_in() {
+        use crate::texture_cache::testing::{mod_package, write_game};
+        let misplaced = |library: &crate::app::Library| {
+            library.findings.iter().any(|finding| finding.check == crate::checks::Check::SteamTextures)
+        };
+        let source = |bench: &Bench| {
+            let source = bench.fake.folder.path().join("incoming").join("Maps");
+            fs::create_dir_all(source.join("CookedPCConsole")).unwrap();
+            fs::write(source.join("Maps.XComMod"), "[mod]\nRequiresXPACK=true\n").unwrap();
+            fs::write(source.join("CookedPCConsole/Map.umap"), mod_package(true)).unwrap();
+            source
+        };
+
+        let bench = Bench::epic(Edition::Wotc);
+        write_game(&bench.game.cooked_dir());
+        let plan = bench.app.inspect_install(bench.game.id, &source(&bench)).unwrap();
+        let outcome = bench.app.install(bench.game.id, &request(&plan, true)).unwrap();
+        assert!(misplaced(&outcome.library));
+        let installed = bench.game.default_mods_dir().join("Maps");
+        let checked = bench.app.storage.mod_meta(bench.game.id).unwrap()["maps"].textures.clone().unwrap();
+        assert_eq!(checked.misplaced, 1);
+        assert_eq!(checked.stamp, texture_cache::stamp(&installed, &bench.game.cooked_dir()));
+        assert_eq!(fs::read(installed.join("CookedPCConsole/Map.umap")).unwrap(), mod_package(true));
+
+        let steam = Bench::new(Edition::Wotc);
+        write_game(&steam.game.cooked_dir());
+        let plan = steam.app.inspect_install(steam.game.id, &source(&steam)).unwrap();
+        let outcome = steam.app.install(steam.game.id, &request(&plan, true)).unwrap();
+        assert!(!misplaced(&outcome.library));
+        assert!(steam.app.storage.mod_meta(steam.game.id).unwrap()["maps"].textures.is_none());
     }
 
     #[test]

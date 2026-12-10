@@ -21,6 +21,12 @@ Install:
 - Installing unpacks the archive once, next to the game's mods. It used to unpack into the app's data folder first and then copy everything to the game's drive.
 - The install dialog shows how much is done, and Cancel stops an install that is running. A stopped install leaves the game's mods as they were.
 
+Epic:
+
+- Checks finds mods that are built for the Steam version's texture files. The Epic version keeps the same textures at other places, so the game stops when such a mod loads one. "Patch it" corrects the mod from your game's own files.
+- Installing a mod looks for this too and offers the patch when the install is done.
+- A patched mod takes more disk space, because its patched files are no longer compressed.
+
 ## 1.0.0-beta.4
 
 Launch:

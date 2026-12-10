@@ -34,6 +34,7 @@ function mod(title: string, patch: Partial<Mod> = {}): Mod {
     configFiles: [],
     declarations: [],
     needs: null,
+    misplacedTextures: 0,
     overrides: [],
     error: null,
     ...patch,

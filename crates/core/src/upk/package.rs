@@ -5,11 +5,17 @@ use serde::Deserialize;
 
 use super::{Reader, Result, unreadable};
 
-const TAG: u32 = 0x9E2A_83C1;
+pub(super) const TAG: u32 = 0x9E2A_83C1;
 /// Package version 845 with licensee version 120, as one number.
-const VERSION: u32 = 845 | 120 << 16;
+pub(super) const VERSION: u32 = 845 | 120 << 16;
 /// No package of the game comes near this, so a larger size means a damaged file.
 const LARGEST: usize = 1 << 30;
+/// The package flag the cooker sets on what it makes.
+const COOKED: u32 = 0x8;
+/// The package flag that says the data is stored in compressed chunks.
+pub(super) const STORED_COMPRESSED: u32 = 0x0200_0000;
+/// The compression the game's cooker uses.
+const OODLE: u32 = 8;
 
 /// A name in a package's name table, with the number that tells same-named objects apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,7 +109,7 @@ pub struct Package {
 }
 
 impl Package {
-    /// Reads a package file, unpacking it first when the whole file is compressed.
+    /// Reads a package file, unpacking it first when it is compressed.
     pub fn read(file: Vec<u8>) -> Result<Self> {
         let bytes = unpack(file)?;
         let mut reader = Reader::new(&bytes);
@@ -129,7 +135,7 @@ impl Package {
         let (mut names, mut name_flags) = (Vec::new(), Vec::new());
         for _ in 0..name_count {
             let start = reader.at;
-            let name = string(&mut reader)?;
+            let name = reader.string()?;
             if string_bytes(&name) != bytes[start..reader.at] {
                 return unreadable("an unusual name");
             }
@@ -273,6 +279,16 @@ impl Package {
         }
     }
 
+    /// Where an object's data sits in the image.
+    pub fn place(&self, export: &Export) -> Range<usize> {
+        export.place.clone()
+    }
+
+    /// The file as it was read, unpacked: every object is where the export table says.
+    pub fn into_image(self) -> Vec<u8> {
+        self.bytes
+    }
+
     pub fn data<'a>(&'a self, export: &'a Export) -> &'a [u8] {
         export.data.as_deref().unwrap_or(&self.bytes[export.place.clone()])
     }
@@ -394,20 +410,8 @@ impl Package {
     }
 }
 
-fn string(reader: &mut Reader) -> Result<String> {
-    let length = reader.i32()?;
-    let text: String = if length < 0 {
-        let units = reader.take(length.unsigned_abs() as usize * 2)?;
-        let units: Vec<u16> = units.as_chunks::<2>().0.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
-        String::from_utf16_lossy(&units)
-    } else {
-        reader.take(length as usize)?.iter().map(|byte| char::from(*byte)).collect()
-    };
-    Ok(text.trim_end_matches('\0').to_owned())
-}
-
 /// A string as packages store it: one byte per character where every character fits in one.
-fn string_bytes(text: &str) -> Vec<u8> {
+pub(crate) fn string_bytes(text: &str) -> Vec<u8> {
     if text.is_empty() {
         return 0i32.to_le_bytes().to_vec();
     }
@@ -428,28 +432,58 @@ fn string_bytes(text: &str) -> Vec<u8> {
     }
 }
 
-/// A file compressed as a whole starts with the tag, a block size, the packed and the unpacked
-/// size, then both sizes of every block, then the blocks. A plain package has its version
-/// where the block size would be.
+/// Whether a file that starts with these bytes can be a package the cooker made. A package
+/// compressed as a whole doesn't say until it is unpacked, so it counts.
+pub fn may_be_cooked(start: &[u8]) -> bool {
+    let mut reader = Reader::new(start);
+    let flags = (|| {
+        if reader.u32()? != TAG {
+            return Ok(0);
+        }
+        if reader.u32()? != VERSION {
+            return Ok(COOKED);
+        }
+        reader.u32()?;
+        reader.skip_string()?;
+        reader.u32()
+    })();
+    flags.is_ok_and(|flags| flags & COOKED != 0)
+}
+
+/// Unpacks a package file into the plain form. The game's own packages are compressed as a
+/// whole: such a file starts like one chunk. Mod packages have a plain summary that lists the
+/// chunks the rest is compressed in.
 fn unpack(file: Vec<u8>) -> Result<Vec<u8>> {
     let mut reader = Reader::new(&file);
     if reader.u32()? != TAG {
         return unreadable("not a package");
     }
-    let block_size = reader.u32()? as usize;
-    if block_size as u32 == VERSION {
-        return Ok(file);
+    if reader.u32()? == VERSION {
+        return unchunk(file);
     }
+    reader.at = 0;
+    let mut out = Vec::new();
+    unpack_chunk(&mut reader, &mut out)?;
+    Ok(out)
+}
+
+/// Adds one unpacked chunk to `out`. A chunk is the tag, a block size, the packed and the
+/// unpacked size, then both sizes of every block, then the blocks.
+fn unpack_chunk(reader: &mut Reader, out: &mut Vec<u8>) -> Result<()> {
+    if reader.u32()? != TAG {
+        return unreadable("a compressed chunk is damaged");
+    }
+    let block_size = reader.u32()? as usize;
     reader.u32()?;
     let size = reader.u32()? as usize;
-    if block_size == 0 || size > LARGEST {
+    if block_size == 0 || out.len().saturating_add(size) > LARGEST {
         return unreadable("not a package of this game");
     }
     let blocks: Vec<(usize, usize)> = (0..size.div_ceil(block_size))
         .map(|_| Ok((reader.u32()? as usize, reader.u32()? as usize)))
         .collect::<Result<_>>()?;
-    let mut out = vec![0; size];
-    let mut at = 0usize;
+    let mut at = out.len();
+    out.resize(at + size, 0);
     for (packed, unpacked) in blocks {
         let (source, target) = (reader.take(packed)?, out.get_mut(at..at.saturating_add(unpacked)));
         let Some(target) = target else { return unreadable("the blocks don't add up") };
@@ -458,8 +492,57 @@ fn unpack(file: Vec<u8>) -> Result<Vec<u8>> {
             _ => return unreadable("a compressed block is damaged"),
         }
     }
-    if at != size {
+    if at != out.len() {
         return unreadable("the blocks don't add up");
+    }
+    Ok(())
+}
+
+/// Unpacks the chunks a summary lists and takes the list out of the summary, which leaves the
+/// package as it was before the cooker compressed it: every offset in it counts from there.
+fn unchunk(file: Vec<u8>) -> Result<Vec<u8>> {
+    let mut reader = Reader::new(&file);
+    reader.take(12)?;
+    reader.skip_string()?;
+    let flags_at = reader.at;
+    let flags = reader.u32()?;
+    reader.take(60)?;
+    let generations = reader.size()?;
+    reader.take(generations.saturating_mul(12))?;
+    reader.take(8)?;
+    let compression_at = reader.at;
+    let (compression, count) = (reader.u32()?, reader.size()?);
+    if count == 0 {
+        return Ok(file);
+    }
+    if compression != OODLE {
+        return unreadable("compressed in a way Gatecrasher can't read");
+    }
+    let table_at = reader.at;
+    let chunks: Vec<[usize; 3]> = (0..count)
+        .map(|_| {
+            let chunk = [reader.size()?, reader.size()?, reader.size()?];
+            reader.take(4)?;
+            Ok(chunk)
+        })
+        .collect::<Result<_>>()?;
+
+    let Some(rest) = file.get(reader.at..chunks[0][2]) else {
+        return unreadable("the chunks are not where they should be");
+    };
+    let mut out = file[..table_at].to_vec();
+    out.extend(rest);
+    out[flags_at..flags_at + 4].copy_from_slice(&(flags & !STORED_COMPRESSED).to_le_bytes());
+    out[compression_at..table_at].fill(0);
+    for [unpacked_at, unpacked, packed_at] in chunks {
+        if unpacked_at != out.len() {
+            return unreadable("the chunks are not where they should be");
+        }
+        reader.at = packed_at;
+        unpack_chunk(&mut reader, &mut out)?;
+        if out.len() != unpacked_at.saturating_add(unpacked) {
+            return unreadable("the chunks don't add up");
+        }
     }
     Ok(out)
 }
@@ -467,63 +550,19 @@ fn unpack(file: Vec<u8>) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::upk::testing::{Draft, Object, chunked};
 
-    fn int(out: &mut Vec<u8>, value: i32) {
-        out.extend(value.to_le_bytes());
-    }
-
-    /// A small package laid out like the game's: the class `Thing` imported from `Core`, and
-    /// two objects of it, `Outer` and `Outer.Inner_1`.
+    /// The class `Thing` imported from `Core`, and two objects of it, `Outer` and `Outer.Inner_1`.
     fn small() -> Vec<u8> {
-        let names = ["None", "Core", "Class", "Thing", "Outer", "Inner"];
-        let mut table = Vec::new();
-        for name in names {
-            table.extend(string_bytes(name));
-            table.extend(7u64.to_le_bytes());
+        let object =
+            |outer, name, number, data: &[u8]| Object { class: -1, outer, name, number, data: data.to_vec() };
+        Draft {
+            flags: 1,
+            names: vec!["None", "Core", "Class", "Thing", "Outer", "Inner"],
+            imports: vec![[1, 0, 2, 0, 0, 3, 0]],
+            objects: vec![object(0, 4, 0, &[1, 2, 3, 4, 5]), object(1, 5, 2, &[9, 9])],
         }
-        let data: [&[u8]; 2] = [&[1, 2, 3, 4, 5], &[9, 9]];
-        let name_offset = 12 + 9 + 68 + 12 + 20;
-        let export_offset = name_offset + table.len() + 28;
-        let depends_offset = export_offset + 2 * 68;
-        let header_size = depends_offset + 8;
-
-        let mut out = Vec::new();
-        out.extend(TAG.to_le_bytes());
-        out.extend(VERSION.to_le_bytes());
-        int(&mut out, header_size as i32);
-        out.extend(string_bytes("None"));
-        out.extend(1u32.to_le_bytes());
-        for value in
-            [names.len(), name_offset, 2, export_offset, 1, name_offset + table.len(), depends_offset]
-        {
-            int(&mut out, value as i32);
-        }
-        for value in [header_size as i32, 0, 0, 0] {
-            int(&mut out, value);
-        }
-        out.extend([7; 16]);
-        for value in [1, 2, names.len() as i32, 0] {
-            int(&mut out, value);
-        }
-        out.extend([3; 20]);
-        out.extend(table);
-        for value in [1, 0, 2, 0, 0, 3, 0] {
-            int(&mut out, value);
-        }
-        let mut offset = header_size;
-        for (outer, name, number, data) in [(0, 4, 0, data[0]), (1, 5, 2, data[1])] {
-            for value in [-1, 0, outer, name, number, 0] {
-                int(&mut out, value);
-            }
-            out.extend(0x0F00_0000_0000_0004u64.to_le_bytes());
-            int(&mut out, data.len() as i32);
-            int(&mut out, offset as i32);
-            out.extend([0; 28]);
-            offset += data.len();
-        }
-        out.extend([0; 8]);
-        out.extend(data.concat());
-        out
+        .build()
     }
 
     #[test]
@@ -582,5 +621,37 @@ mod tests {
         let mut compressed = file;
         compressed[4..8].copy_from_slice(&0x20000u32.to_le_bytes());
         assert!(Package::read(compressed).is_err());
+    }
+
+    #[test]
+    fn a_package_compressed_in_chunks_reads_as_the_plain_one() {
+        let plain = small();
+        for size in [5, 64, 1 << 20] {
+            let package = Package::read(chunked(&plain, size)).unwrap();
+            assert_eq!(package.path(2), "Outer.Inner_1");
+            assert_eq!(package.data(package.export(1).unwrap()), [1, 2, 3, 4, 5]);
+            assert_eq!(package.place(package.export(2).unwrap()), plain.len() - 2..plain.len());
+            assert_eq!(package.into_image(), plain, "chunks of {size}");
+        }
+
+        let mut other = chunked(&plain, 64);
+        let compression = Draft::NAME_OFFSET - 12;
+        other[compression] = 2;
+        assert!(Package::read(other).is_err());
+        let mut cut = chunked(&plain, 64);
+        cut.truncate(cut.len() - 1);
+        assert!(Package::read(cut).is_err());
+    }
+
+    #[test]
+    fn only_what_the_cooker_made_may_be_cooked() {
+        let plain = small();
+        assert!(!may_be_cooked(&plain));
+        let mut cooked = plain.clone();
+        cooked[21] |= 8;
+        assert!(may_be_cooked(&cooked[..64]));
+        assert!(may_be_cooked(&chunked(&cooked, 64)));
+        assert!(may_be_cooked(&[0xC1, 0x83, 0x2A, 0x9E, 0, 0, 2, 0]));
+        assert!(!may_be_cooked(b"not a package") && !may_be_cooked(&cooked[..20]));
     }
 }

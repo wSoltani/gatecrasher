@@ -147,6 +147,7 @@ const STEPS: Record<InstallStep, string> = {
   unpacking: "Unpacking",
   copying: "Copying",
   keepingArchive: "Keeping the archive",
+  checking: "Checking the textures",
   finishing: "Finishing",
 };
 
@@ -217,6 +218,16 @@ function PlanForm({ source, plan, failure, reopening, onFailed, onClose }: PlanF
       );
       for (const key of ["waiting", "mod-counts", "core-mods"])
         void client.invalidateQueries({ queryKey: [key] });
+      const installed = chosen.map((mod) => mod.dlcName.toLowerCase());
+      useUi
+        .getState()
+        .offerPatches(
+          outcome.library.mods
+            .filter(
+              (mod) => mod.misplacedTextures > 0 && installed.includes(mod.dlcName.toLowerCase()),
+            )
+            .map(({ key, title }) => ({ key, title })),
+        );
       onClose();
     } catch (error) {
       const report = reportOf(error);

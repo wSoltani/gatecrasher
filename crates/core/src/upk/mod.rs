@@ -2,9 +2,11 @@
 
 mod package;
 mod scan;
+#[cfg(test)]
+pub(crate) mod testing;
 mod world;
 
-pub use package::{Export, Import, Index, Key, Name, Package, Table};
+pub use package::{Export, Import, Index, Key, Name, Package, Table, may_be_cooked};
 pub use scan::{Reference, references};
 pub use world::{Object, World};
 
@@ -76,6 +78,20 @@ impl<'a> Reader<'a> {
         let length = self.i32()?;
         let wide = if length < 0 { 2 } else { 1 };
         self.take(length.unsigned_abs() as usize * wide).map(|_| ())
+    }
+
+    /// A string without the zero that ends it.
+    pub fn string(&mut self) -> Result<String> {
+        let length = self.i32()?;
+        let text: String = if length < 0 {
+            let units = self.take(length.unsigned_abs() as usize * 2)?;
+            let units: Vec<u16> =
+                units.as_chunks::<2>().0.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
+            String::from_utf16_lossy(&units)
+        } else {
+            self.take(length as usize)?.iter().map(|byte| char::from(*byte)).collect()
+        };
+        Ok(text.trim_end_matches('\0').to_owned())
     }
 }
 

@@ -8,6 +8,7 @@ import { Sidebar } from "@/components/shell/Sidebar";
 import { StatusBar } from "@/components/shell/StatusBar";
 import { TopBar } from "@/components/shell/TopBar";
 import { UpdateDialog } from "@/components/shell/UpdateDialog";
+import { PatchOfferDialog } from "@/features/checks/PatchOfferDialog";
 import { InstallDialog } from "@/features/install/InstallDialog";
 
 export function Shell() {
@@ -29,6 +30,7 @@ export function Shell() {
       <StatusBar />
       <DropOverlay />
       <InstallDialog />
+      <PatchOfferDialog />
       <CommandPalette />
       <UpdateDialog />
     </div>

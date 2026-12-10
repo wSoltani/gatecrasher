@@ -124,6 +124,8 @@ export interface Mod {
   declarations: Declaration[];
   /** What the mod's Workshop page lists as required; null until the page has been read. */
   needs: Needed[] | null;
+  /** How many texture positions in the mod's packages differ from where this game keeps them. */
+  misplacedTextures: number;
   overrides: ClassOverride[];
   error: string | null;
 }
@@ -132,6 +134,7 @@ export type Check =
   | "epicPatch"
   | "highlander"
   | "alienHunters"
+  | "steamTextures"
   | "missingRequired"
   | "incompatible"
   | "wrongGame"
@@ -154,7 +157,8 @@ export type Fix =
   | { kind: "workshop"; workshopId: number; title: string }
   | { kind: "keepCopy"; key: string; folder: string }
   | { kind: "addFlag"; keys: string[] }
-  | { kind: "epicPatch" };
+  | { kind: "epicPatch" }
+  | { kind: "patchTextures"; key: string; title: string };
 
 export interface Finding {
   id: string;
@@ -189,7 +193,14 @@ export interface Outcome {
 
 export type Change =
   | {
-      kind: "installed" | "removed" | "restored" | "turnedOn" | "turnedOff" | "flagAdded";
+      kind:
+        | "installed"
+        | "removed"
+        | "restored"
+        | "turnedOn"
+        | "turnedOff"
+        | "flagAdded"
+        | "texturesPatched";
       mods: string[];
     }
   | { kind: "profileSwitched"; from: string; to: string }
@@ -379,12 +390,13 @@ export type DownloadState =
   | { status: "cancelled" };
 
 /** An install can be stopped until it is finishing. */
-export type InstallStep = "unpacking" | "copying" | "keepingArchive" | "finishing";
+export type InstallStep = "unpacking" | "copying" | "keepingArchive" | "checking" | "finishing";
 
 export type AppEvent =
   | { type: "game"; gameId: number; state: "starting" | "running" | "stopped" }
   | { type: "library"; gameId: number }
   | { type: "install"; token: string; step: InstallStep; done: number; total: number }
+  | { type: "patch"; key: string; done: number; total: number }
   | {
       type: "download";
       id: number;

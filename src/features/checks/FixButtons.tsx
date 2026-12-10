@@ -11,6 +11,8 @@ import { KNOWN_WORKSHOP_IDS, nexusSearchUrl, openUrl, openWorkshopSearch } from 
 import type { Finding, Fix } from "@/lib/types";
 import { useWorkshop } from "@/screens/get/workshop";
 
+import { usePatchProgress } from "./patch";
+
 function keepLabel(
   fix: Extract<Fix, { kind: "keepCopy" }>,
   version: string | null | undefined,
@@ -18,18 +20,23 @@ function keepLabel(
   return version ? `Keep ${version}` : fixLabel(fix);
 }
 
-/** Patching reads and rewrites the game's largest script packages, which takes a few seconds. */
-function PatchButton({ finding }: { finding: Finding }) {
+type Patch = Extract<Fix, { kind: "epicPatch" | "patchTextures" }>;
+
+/** Patching reads and rewrites large package files, which takes from seconds to minutes. */
+function PatchButton({ finding, fix }: { finding: Finding; fix: Patch }) {
   const actions = useLibraryActions();
   const [busy, setBusy] = useState(false);
-  const fix: Fix = { kind: "epicPatch" };
+  const [progress, forget] = usePatchProgress(fix.kind === "patchTextures" ? fix.key : null);
   const patch = () => {
     setBusy(true);
+    forget();
     void actions.fix(fix, fixDone(fix, finding)).finally(() => setBusy(false));
   };
+  const percent =
+    progress && progress.total > 0 ? Math.floor((progress.done / progress.total) * 100) : null;
   return (
-    <Button size="sm" disabled={busy} onClick={patch}>
-      {busy ? "Patching…" : fixLabel(fix)}
+    <Button size="sm" className="tabular-nums" disabled={busy} onClick={patch}>
+      {busy ? (percent === null ? "Patching…" : `Patching ${percent}%`) : fixLabel(fix)}
     </Button>
   );
 }
@@ -97,7 +104,8 @@ export function FixButtons({ finding, onLeave }: { finding: Finding; onLeave?: (
           </Button>
         );
       case "epicPatch":
-        return <PatchButton key={fix.kind} finding={finding} />;
+      case "patchTextures":
+        return <PatchButton key={fix.kind} finding={finding} fix={fix} />;
       default: {
         const label =
           fix.kind === "keepCopy"

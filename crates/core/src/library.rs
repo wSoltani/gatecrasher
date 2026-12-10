@@ -95,6 +95,9 @@ pub struct Mod {
     pub declarations: Vec<Declaration>,
     /// What the mod's Workshop page lists as required; `None` until the page has been read.
     pub needs: Option<Vec<Needed>>,
+    /// How many texture mips the mod's cooked packages expect at another place than this game
+    /// keeps them.
+    pub misplaced_textures: u32,
     pub overrides: Vec<ClassOverride>,
     /// Set when the folder couldn't be read; the row says so and the rest of the list still loads.
     pub error: Option<String>,
@@ -211,6 +214,7 @@ fn read(
         requires_xpack: info.requires_xpack,
         broken: known.broken,
         needs: known.needs,
+        misplaced_textures: known.textures.map_or(0, |checked| checked.misplaced),
         has_archive: false,
         workshop_id,
         source,

@@ -30,6 +30,8 @@ export function findingText(finding: Finding): string {
       return "The Community Highlander isn’t patched for the Epic version of the game";
     case "alienHunters":
       return `The Community Highlander needs its Alien Hunters part, which ${finding.targetInstalled ? "is off" : "isn’t installed"}`;
+    case "steamTextures":
+      return `${names[0]} is built for the Steam version’s texture files`;
     case "highlander": {
       const who = count === 1 ? `${names[0]} needs` : `${plural(count, "mod")} need`;
       return `${who} the ${target}, which ${finding.targetInstalled ? "is off" : "isn’t installed"}`;
@@ -62,6 +64,8 @@ export function rowProblem(finding: Finding, mod: Mod): string {
       return "Not patched for Epic";
     case "alienHunters":
       return "Needs its Alien Hunters part";
+    case "steamTextures":
+      return "Built for Steam’s texture files";
     case "highlander":
       return `Needs ${target}`;
     case "missingRequired":
@@ -88,6 +92,8 @@ export function findingDetail(finding: Finding, mods: Mod[]): string | null {
       return "Without the patch the game stops while loading. Gatecrasher makes it from your game’s own files.";
     case "alienHunters":
       return "Your game has the Alien Hunters DLC. Without this part the Highlander reports errors at the main menu.";
+    case "steamTextures":
+      return STEAM_TEXTURES;
     case "classClash":
       return "Only one of them can take effect. Turn one off.";
     case "runOrderCycle": {
@@ -113,7 +119,7 @@ export function findingDetail(finding: Finding, mods: Mod[]): string | null {
 }
 
 /** What a fix did, for the toast that offers Undo. */
-export function fixDone(fix: Fix, finding: Finding): string {
+export function fixDone(fix: Fix, finding: Pick<Finding, "target">): string {
   switch (fix.kind) {
     case "turnOn":
       return `Turned on ${fix.title}`;
@@ -125,6 +131,8 @@ export function fixDone(fix: Fix, finding: Finding): string {
       return `Added RequiresXPACK=true to ${plural(fix.keys.length, "mod")}`;
     case "epicPatch":
       return EPIC_PATCHED;
+    case "patchTextures":
+      return `Patched ${fix.title} for Epic`;
     case "installCore":
     case "find":
     case "workshop":
@@ -134,10 +142,15 @@ export function fixDone(fix: Fix, finding: Finding): string {
 
 const EPIC_PATCHED = "Patched the Community Highlander for Epic";
 
+/** Why a mod built for Steam's texture files needs a patch, and what the patch does. */
+export const STEAM_TEXTURES =
+  "The Epic version keeps the same textures at other places, so the game stops when this mod loads one. Gatecrasher corrects the mod from your game’s own files. The patched files take more disk space.";
+
 export const CHECK_TITLES: Record<Check, string> = {
   epicPatch: "Epic patch",
   highlander: "Community Highlander",
   alienHunters: "Highlander for Alien Hunters",
+  steamTextures: "Steam texture files",
   missingRequired: "Missing required mod",
   incompatible: "Incompatible mods",
   wrongGame: "Wrong game",
@@ -152,6 +165,7 @@ export const CHECK_PASSED: Record<Check, string> = {
   epicPatch: "The Community Highlander isn’t missing its Epic patch",
   highlander: "No mod is missing the Community Highlander",
   alienHunters: "The Community Highlander isn’t missing its Alien Hunters part",
+  steamTextures: "No mod is built for the Steam version’s texture files",
   missingRequired: "Required mods are on",
   incompatible: "No incompatible mods on",
   wrongGame: "Every mod on is for this game",
@@ -180,6 +194,7 @@ export function fixLabel(fix: Fix, finding?: Finding): string {
         ? "Add it"
         : `Add it to all ${finding?.mods.length ?? fix.keys.length}`;
     case "epicPatch":
+    case "patchTextures":
       return "Patch it";
   }
 }
@@ -215,6 +230,8 @@ export function changeText(change: Change): string {
       return `Downloaded ${change.name}`;
     case "epicPatched":
       return EPIC_PATCHED;
+    case "texturesPatched":
+      return `Patched ${countOrName(change.mods)} for Epic`;
     case "duplicateResolved":
       return `Kept one copy of ${change.kept}`;
     case "configSaved":

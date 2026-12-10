@@ -19,6 +19,8 @@ pub enum Check {
     Highlander,
     /// The Highlander is on without its part for the Alien Hunters DLC the game has.
     AlienHunters,
+    /// A mod's cooked packages expect the game's textures where the Steam version keeps them.
+    SteamTextures,
     MissingRequired,
     Incompatible,
     WrongGame,
@@ -36,6 +38,7 @@ impl Check {
             Self::EpicPatch
                 | Self::Highlander
                 | Self::AlienHunters
+                | Self::SteamTextures
                 | Self::MissingRequired
                 | Self::Incompatible
                 | Self::WrongGame
@@ -91,6 +94,11 @@ pub enum Fix {
     },
     /// Patch the Highlander for the Epic build from the game's own files.
     EpicPatch,
+    /// Give a mod's cooked packages the places this game keeps its textures at.
+    PatchTextures {
+        key: String,
+        title: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -234,6 +242,19 @@ impl<'a> Context<'a> {
         {
             let mut finding = Finding::new(Check::EpicPatch, &[], vec![ModRef::from(*base)]);
             finding.fixes = vec![Fix::EpicPatch];
+            findings.push(finding);
+        }
+    }
+
+    /// The game stops when a mod's package sends it to the wrong place in a texture file.
+    fn textures(&self, findings: &mut Vec<Finding>) {
+        if !self.game.arranges_textures_anew() {
+            return;
+        }
+        for found in self.on.iter().filter(|found| found.misplaced_textures > 0) {
+            let mut finding =
+                Finding::new(Check::SteamTextures, &[&found.dlc_name], vec![ModRef::from(*found)]);
+            finding.fixes = vec![Fix::PatchTextures { key: found.key.clone(), title: found.title.clone() }];
             findings.push(finding);
         }
     }
@@ -526,6 +547,7 @@ pub fn run(game: &Game, mods: &[Mod], ignored: &[String]) -> Vec<Finding> {
     context.epic(&mut findings);
     context.highlander(&mut findings);
     context.alien_hunters(&mut findings);
+    context.textures(&mut findings);
     context.required(&mut findings);
     context.incompatible(&mut findings);
     context.wrong_game(&mut findings);

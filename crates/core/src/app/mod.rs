@@ -8,6 +8,7 @@ mod install;
 mod mods;
 mod play;
 mod profiles;
+mod textures;
 
 use std::collections::HashMap;
 use std::fs;
@@ -42,6 +43,9 @@ pub enum Event {
     /// How far one step of an install has got.
     #[serde(rename_all = "camelCase")]
     Install { token: String, step: InstallStep, done: u64, total: u64 },
+    /// How far the patching of one mod's packages has got.
+    #[serde(rename_all = "camelCase")]
+    Patch { key: String, done: u64, total: u64 },
     #[serde(rename_all = "camelCase")]
     Download { id: u64, name: String, received: u64, total: Option<u64>, state: DownloadState },
 }
@@ -52,6 +56,8 @@ pub enum InstallStep {
     Unpacking,
     Copying,
     KeepingArchive,
+    /// Looking at where the mods' packages expect the game's textures.
+    Checking,
     /// The files are beside the game's mods; from here on the install can't be stopped.
     Finishing,
 }
@@ -127,6 +133,7 @@ pub struct App {
     counter: AtomicU64,
     watching: AtomicBool,
     needs: get::NeedsReader,
+    textures: textures::Looks,
     http: OnceLock<reqwest::blocking::Client>,
 }
 
@@ -160,6 +167,7 @@ impl App {
             counter: AtomicU64::new(1),
             watching: AtomicBool::new(false),
             needs: get::NeedsReader::new(read_page),
+            textures: textures::Looks::default(),
             http: OnceLock::new(),
         });
         app.correct_config_dirs(&game::my_games())?;

@@ -51,8 +51,11 @@ impl App {
     /// Reads the game's mod folders. `rescan` also measures folder sizes again.
     pub fn library(&self, game_id: i64, rescan: bool) -> Result<Library> {
         let game = self.storage.game(game_id)?;
-        if rescan && let Ok(mut sizes) = self.sizes.lock() {
-            sizes.retain(|folder, _| !game.mod_roots.iter().any(|root| folder.starts_with(&root.path)));
+        if rescan {
+            if let Ok(mut sizes) = self.sizes.lock() {
+                sizes.retain(|folder, _| !game.mod_roots.iter().any(|root| folder.starts_with(&root.path)));
+            }
+            self.textures.forget(game.id);
         }
         self.snapshot(&game)
     }
@@ -71,6 +74,7 @@ impl App {
             found.has_archive = archived.contains(&found.dlc_name.to_lowercase());
         }
         self.read_workshop_needs(game.id, &mods);
+        self.look_at_textures(game, &mods);
         let findings = checks::run(game, &mods, &self.storage.ignored_findings(game.id)?);
         let crash = self.storage.crash(game.id)?.and_then(|crash| serde_json::from_str(&crash).ok());
         Ok(Library {
@@ -110,7 +114,7 @@ impl App {
     }
 
     /// The mods behind folder keys, refusing folders that aren't in this game's mod folders.
-    fn infos(game: &Game, keys: &[String]) -> Result<Vec<(PathBuf, ModInfo, RootKind)>> {
+    pub(super) fn infos(game: &Game, keys: &[String]) -> Result<Vec<(PathBuf, ModInfo, RootKind)>> {
         keys.iter()
             .map(|key| {
                 let folder = PathBuf::from(key);
@@ -221,6 +225,7 @@ impl App {
             Fix::KeepCopy { key, .. } => self.keep_copy(game_id, &key),
             Fix::AddFlag { keys } => self.add_flag(game_id, &keys),
             Fix::EpicPatch => self.apply_epic_patch(game_id),
+            Fix::PatchTextures { key, .. } => self.patch_textures(game_id, &key),
             Fix::InstallCore { .. } | Fix::Find { .. } | Fix::Workshop { .. } => {
                 Err(Error::Invalid("this fix happens on the Get mods screen".into()))
             }
@@ -232,6 +237,7 @@ impl App {
         let game = self.storage.game(game_id)?;
         if self.patch_for_epic(&game)? {
             self.log(&game, Change::EpicPatched, None, None)?;
+            self.textures.forget(game.id);
         }
         // The patch has no undo; installing the Highlander again brings back its own files.
         Ok(Outcome { library: self.snapshot(&game)?, activity_id: None })
@@ -323,6 +329,7 @@ impl App {
             }
         }
         self.storage.mark_undone(activity_id)?;
+        self.textures.forget(game.id);
         Ok(Some(self.snapshot(&game)?))
     }
 }
