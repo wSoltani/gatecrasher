@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 
 use serde::Serialize;
 
@@ -99,6 +99,8 @@ impl DataDirs {
 }
 
 pub struct App {
+    /// The app itself, for background work that outlives the call that started it.
+    me: Weak<App>,
     storage: Storage,
     dirs: DataDirs,
     /// Where the game's own launcher keeps its ticked mods.
@@ -117,18 +119,20 @@ pub struct App {
 
 impl App {
     pub fn open(data_dir: &Path, emit: impl Fn(Event) + Send + Sync + 'static) -> Result<Arc<Self>> {
-        Self::open_with(data_dir, launcher_list::file(), emit)
+        Self::open_with(data_dir, launcher_list::file(), Some(crate::workshop::required_items), emit)
     }
 
     fn open_with(
         data_dir: &Path,
         launcher_list: Option<PathBuf>,
+        read_page: Option<get::ReadPage>,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Arc<Self>> {
         let dirs = DataDirs { root: data_dir.to_owned() };
         let storage = Storage::open(&dirs.database())?;
         let _ = fs::remove_dir_all(dirs.staging());
-        let app = Self {
+        let app = Arc::new_cyclic(|me| Self {
+            me: me.clone(),
             storage,
             dirs,
             launcher_list,
@@ -139,11 +143,11 @@ impl App {
             downloads: Mutex::default(),
             counter: AtomicU64::new(1),
             watching: AtomicBool::new(false),
-            needs: get::NeedsReader::default(),
+            needs: get::NeedsReader::new(read_page),
             http: OnceLock::new(),
-        };
+        });
         app.correct_config_dirs(&game::my_games())?;
-        Ok(Arc::new(app))
+        Ok(app)
     }
 
     pub fn dirs(&self) -> &DataDirs {
@@ -262,10 +266,20 @@ pub(crate) mod testing {
             Self::of(fake)
         }
 
+        /// A game whose mods have their Workshop pages read by `read_page`.
+        pub fn reading_pages(edition: Edition, read_page: get::ReadPage) -> Self {
+            Self::with(FakeGame::new(edition), Some(read_page))
+        }
+
         fn of(fake: FakeGame) -> Self {
+            Self::with(fake, None)
+        }
+
+        fn with(fake: FakeGame, read_page: Option<get::ReadPage>) -> Self {
             let edition = fake.game.edition;
             let launcher_list = fake.folder.path().join("launcher").join("mod_data.xml");
-            let app = App::open_with(&fake.folder.path().join("data"), Some(launcher_list), |_| {}).unwrap();
+            let data = fake.folder.path().join("data");
+            let app = App::open_with(&data, Some(launcher_list), read_page, |_| {}).unwrap();
             let game = app
                 .storage
                 .add_game(

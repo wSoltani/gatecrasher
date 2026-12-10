@@ -12,12 +12,11 @@ use crate::launch::{self, Crash, Shown, Started};
 use crate::{epic, modlist};
 
 const START_TIMEOUT: Duration = Duration::from_secs(180);
-/// How long the game may take to appear once its own launcher has closed.
-const HANDOVER: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_secs(2);
 
 /// Waits for a launch to put the game on screen. The game's own launcher can stay open for as
-/// long as the player likes; closing it without pressing Play ends the wait.
+/// long as the player likes. It starts the game before it closes, so a launcher that is gone
+/// with no game running was closed without pressing Play.
 struct Start {
     deadline: SystemTime,
     in_launcher: bool,
@@ -31,15 +30,14 @@ impl Start {
     /// `Some(true)` once the game runs, `Some(false)` once it is clear that it won't.
     fn outcome(&mut self, shown: Shown, now: SystemTime) -> Option<bool> {
         match shown {
-            Shown::Game => return Some(true),
-            Shown::Launcher => self.in_launcher = true,
-            Shown::Nothing if self.in_launcher => {
-                self.in_launcher = false;
-                self.deadline = now + HANDOVER;
+            Shown::Game => Some(true),
+            Shown::Launcher => {
+                self.in_launcher = true;
+                None
             }
-            Shown::Nothing => {}
+            Shown::Nothing if self.in_launcher => Some(false),
+            Shown::Nothing => (now >= self.deadline).then_some(false),
         }
-        (!self.in_launcher && now >= self.deadline).then_some(false)
     }
 }
 
@@ -48,6 +46,15 @@ impl Start {
 pub struct PlayState {
     pub running: bool,
     pub crash: Option<Crash>,
+}
+
+/// What a launch finds already running. Nothing is started on top of it.
+fn already_shown(shown: Shown) -> Option<GameState> {
+    match shown {
+        Shown::Game => Some(GameState::Running),
+        Shown::Launcher => Some(GameState::Starting),
+        Shown::Nothing => None,
+    }
 }
 
 /// Epic's settings file when it is the way arguments reach this store's build.
@@ -77,6 +84,11 @@ impl App {
 
     /// Starts the game. Returns a link when the store's launcher has to open it.
     pub fn launch(self: &Arc<Self>, game_id: i64) -> Result<Option<String>> {
+        if let Some(state) = already_shown(launch::shown()) {
+            (self.emit)(Event::Game { game_id, state });
+            self.watch(game_id, SystemTime::now(), state == GameState::Running);
+            return Ok(None);
+        }
         let game = {
             let _writing = self.exclusive()?;
             let game = self.storage.game(game_id)?;
@@ -155,18 +167,22 @@ mod tests {
         assert_eq!(start.outcome(Shown::Nothing, after(2)), None);
         assert_eq!(start.outcome(Shown::Launcher, after(4)), None);
         assert_eq!(start.outcome(Shown::Launcher, after(900)), None, "the launcher can stay open");
-        assert_eq!(start.outcome(Shown::Nothing, after(902)), None);
-        assert_eq!(start.outcome(Shown::Nothing, after(921)), None);
-        assert_eq!(start.outcome(Shown::Nothing, after(922)), Some(false));
+        assert_eq!(start.outcome(Shown::Nothing, after(902)), Some(false));
 
         let mut start = Start::new(began);
         assert_eq!(start.outcome(Shown::Launcher, after(2)), None);
-        assert_eq!(start.outcome(Shown::Nothing, after(4)), None);
-        assert_eq!(start.outcome(Shown::Game, after(6)), Some(true));
+        assert_eq!(start.outcome(Shown::Game, after(4)), Some(true));
 
         let mut start = Start::new(began);
         assert_eq!(start.outcome(Shown::Nothing, after(178)), None);
         assert_eq!(start.outcome(Shown::Nothing, after(180)), Some(false));
+    }
+
+    #[test]
+    fn a_launch_starts_nothing_on_top_of_a_running_game_or_launcher() {
+        assert_eq!(already_shown(Shown::Game), Some(GameState::Running));
+        assert_eq!(already_shown(Shown::Launcher), Some(GameState::Starting));
+        assert_eq!(already_shown(Shown::Nothing), None);
     }
 
     #[test]

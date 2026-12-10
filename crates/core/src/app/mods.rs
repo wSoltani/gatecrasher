@@ -70,6 +70,7 @@ impl App {
         for found in &mut mods {
             found.has_archive = archived.contains(&found.dlc_name.to_lowercase());
         }
+        self.read_workshop_needs(game.id, &mods);
         let findings = checks::run(game, &mods, &self.storage.ignored_findings(game.id)?);
         let crash = self.storage.crash(game.id)?.and_then(|crash| serde_json::from_str(&crash).ok());
         Ok(Library {

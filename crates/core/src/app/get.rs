@@ -14,7 +14,7 @@ use crate::github::{self, CORE_MODS, CoreMod, Release};
 use crate::library::{self, ALIEN_HUNTERS_HIGHLANDER, WOTC_HIGHLANDER};
 use crate::modinfo::ModInfo;
 use crate::storage::{Change, Waiting};
-use crate::workshop::{self, Item, Problem};
+use crate::workshop::{self, Item, Needed, Problem};
 
 /// The answer for one line of the Workshop link field.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -43,21 +43,29 @@ const RETRY_AFTER: Duration = Duration::from_secs(300);
 /// How many pages are read between two refreshes of the list.
 const NEWS_EVERY: usize = 20;
 
+/// Reads what a Workshop page lists under "Required items".
+pub(super) type ReadPage = fn(&reqwest::blocking::Client, u64) -> Result<Vec<Needed>>;
+
 /// Keeps the reading of Workshop pages to one run at a time, and off for a while after a failure.
-#[derive(Default)]
 pub(super) struct NeedsReader {
+    /// `None` leaves the pages unread.
+    read: Option<ReadPage>,
     reading: AtomicBool,
     failed_at: Mutex<Option<Instant>>,
 }
 
 impl NeedsReader {
+    pub(super) fn new(read: Option<ReadPage>) -> Self {
+        Self { read, reading: AtomicBool::new(false), failed_at: Mutex::default() }
+    }
+
     fn failed_at(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
         self.failed_at.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn start(&self) -> bool {
+    fn start(&self) -> Option<ReadPage> {
         let resting = self.failed_at().is_some_and(|failed| failed.elapsed() < RETRY_AFTER);
-        !resting && !self.reading.swap(true, Ordering::SeqCst)
+        self.read.filter(|_| !resting && !self.reading.swap(true, Ordering::SeqCst))
     }
 
     fn finish(&self, failed: bool) {
@@ -69,18 +77,18 @@ impl NeedsReader {
 impl App {
     /// Reads in the background, once per mod, what the Workshop pages of `mods` list under
     /// "Required items". `Event::Library` says when there is more to show.
-    pub fn read_workshop_needs(self: &Arc<Self>, game_id: i64, mods: &[library::Mod]) {
+    pub(super) fn read_workshop_needs(&self, game_id: i64, mods: &[library::Mod]) {
         let unread: Vec<(String, u64)> = mods
             .iter()
             .filter(|found| found.needs.is_none() && found.error.is_none())
             .filter_map(|found| Some((found.dlc_name.clone(), found.workshop_id?)))
             .collect();
-        if unread.is_empty() || !self.needs.start() {
+        if unread.is_empty() {
             return;
         }
-        let app = Arc::clone(self);
+        let (Some(app), Some(read)) = (self.me.upgrade(), self.needs.start()) else { return };
         thread::spawn(move || {
-            let outcome = app.store_workshop_needs(game_id, &unread);
+            let outcome = app.store_workshop_needs(game_id, &unread, read);
             if let Err(error) = &outcome {
                 log::warn!("could not read a Workshop page: {error}");
             }
@@ -88,7 +96,7 @@ impl App {
         });
     }
 
-    fn store_workshop_needs(&self, game_id: i64, unread: &[(String, u64)]) -> Result<()> {
+    fn store_workshop_needs(&self, game_id: i64, unread: &[(String, u64)], read: ReadPage) -> Result<()> {
         let client = self.http()?;
         let mut untold = 0;
         let mut outcome = Ok(());
@@ -96,7 +104,7 @@ impl App {
             if index > 0 {
                 thread::sleep(PAGE_PAUSE);
             }
-            outcome = workshop::required_items(client, *workshop_id).and_then(|needs| {
+            outcome = read(client, *workshop_id).and_then(|needs| {
                 self.storage.update_mod_meta(game_id, dlc_name, |meta| meta.needs = Some(needs))
             });
             if outcome.is_err() {
@@ -285,10 +293,42 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use std::thread;
+    use std::time::{Duration, Instant};
+
     use crate::app::testing::Bench;
-    use crate::error::Error;
+    use crate::error::{Error, Result};
     use crate::game::Edition;
-    use crate::workshop::Item;
+    use crate::workshop::{Item, Needed};
+
+    fn library_page(_: &reqwest::blocking::Client, workshop_id: u64) -> Result<Vec<Needed>> {
+        Ok(vec![Needed { workshop_id: workshop_id + 1, title: "Library".into() }])
+    }
+
+    #[test]
+    fn a_workshop_page_is_read_after_any_step_that_lists_the_mods() {
+        let bench = Bench::reading_pages(Edition::Wotc, library_page);
+        bench.fake.add_mod("A", "publishedFileId=41\r\nRequiresXPACK=true");
+
+        let listed = bench.app.set_enabled(bench.game.id, &[bench.key("A")], true).unwrap().library;
+        assert_eq!(listed.mods[0].needs, None, "the page is read in the background");
+
+        let waited = Instant::now();
+        let needs = loop {
+            let needs = bench
+                .app
+                .storage
+                .mod_meta(bench.game.id)
+                .unwrap()
+                .get("a")
+                .and_then(|meta| meta.needs.clone());
+            if needs.is_some() || waited.elapsed() > Duration::from_secs(10) {
+                break needs;
+            }
+            thread::sleep(Duration::from_millis(20));
+        };
+        assert_eq!(needs, Some(vec![Needed { workshop_id: 42, title: "Library".into() }]));
+    }
 
     #[test]
     fn a_bad_line_fails_the_lookup_before_anything_is_sent() {

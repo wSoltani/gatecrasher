@@ -175,12 +175,7 @@ async fn finish_setup(core: Core<'_>) -> Reply<Settings> {
 
 #[tauri::command]
 async fn library(core: Core<'_>, game_id: i64, rescan: bool) -> Reply<Library> {
-    run(&core, move |core| {
-        let library = core.library(game_id, rescan)?;
-        core.read_workshop_needs(game_id, &library.mods);
-        Ok(library)
-    })
-    .await
+    run(&core, move |core| core.library(game_id, rescan)).await
 }
 
 #[tauri::command]
