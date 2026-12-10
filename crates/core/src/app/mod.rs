@@ -25,7 +25,7 @@ pub use self::mods::{Library, Outcome, ProfileRef};
 pub use self::play::PlayState;
 pub use self::profiles::{ProfileFile, ProfileFileMod};
 use crate::error::{Error, Result};
-use crate::game::Game;
+use crate::game::{self, Game};
 use crate::library::SizeCache;
 use crate::storage::{Change, Settings, Storage, Undo, now};
 use crate::{launch, modlist};
@@ -114,7 +114,7 @@ impl App {
         let dirs = DataDirs { root: data_dir.to_owned() };
         let storage = Storage::open(&dirs.database())?;
         let _ = fs::remove_dir_all(dirs.staging());
-        Ok(Arc::new(Self {
+        let app = Self {
             storage,
             dirs,
             emit: Box::new(emit),
@@ -125,7 +125,9 @@ impl App {
             counter: AtomicU64::new(1),
             watching: AtomicBool::new(false),
             http: OnceLock::new(),
-        }))
+        };
+        app.correct_config_dirs(&game::my_games())?;
+        Ok(Arc::new(app))
     }
 
     pub fn dirs(&self) -> &DataDirs {

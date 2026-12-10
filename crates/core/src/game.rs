@@ -61,11 +61,20 @@ impl Edition {
         }
     }
 
-    /// Where the game keeps this edition's own ini files, under the user's Documents folder.
-    pub fn default_config_dir(self) -> Option<PathBuf> {
-        let documents = dirs::document_dir()?;
-        Some(documents.join("My Games").join(self.documents_folder()).join("XComGame").join("Config"))
+    /// Where a store's build keeps this edition's own ini files, inside `My Games`.
+    pub fn user_config_dir(self, store: Store, my_games: &Path) -> PathBuf {
+        let base = match store {
+            Store::Epic => my_games.join("XCOM2 Epic"),
+            Store::Steam | Store::Gog | Store::Other => my_games.to_owned(),
+        };
+        base.join(self.documents_folder()).join("XComGame").join("Config")
     }
+}
+
+pub fn my_games() -> PathBuf {
+    dirs::document_dir()
+        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join("Documents"))
+        .join("My Games")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
