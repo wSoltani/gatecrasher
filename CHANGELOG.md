@@ -3,6 +3,18 @@
 The release workflow publishes the notes under a version's heading, and the app shows them
 before it updates.
 
+## 1.0.0-beta.5
+
+Workshop:
+
+- When a mod can't be looked up, the Workshop tab says why. A mod that is too big to be offered used to show a "not responding" message with a Try again button.
+- A mod that can't be looked up gets a "Look on Skymods" button. It opens the search for that mod in your browser, and the card then takes the zip you download.
+- A lookup that found nothing can be dismissed.
+
+Checks:
+
+- "Find all on Workshop" looks up every missing required mod in one go.
+
 ## 1.0.0-beta.4
 
 Launch:

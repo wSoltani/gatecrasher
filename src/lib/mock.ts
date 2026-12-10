@@ -1051,6 +1051,7 @@ const handlers: Handlers = {
     if (workshopId === 404) return { workshopId, item: null, problem: "notFound" };
     if (workshopId === 500) return { workshopId, item: null, problem: "notResponding" };
     if (workshopId === 429) return { workshopId, item: null, problem: "dailyLimit" };
+    if (workshopId === 413) return { workshopId, item: null, problem: "tooBig" };
     const preparing = workshopId === 202;
     return {
       workshopId,

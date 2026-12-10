@@ -234,6 +234,10 @@ export const WORKSHOP_PROBLEMS: Record<WorkshopProblem, string> = {
   dailyLimit:
     "GGNetwork’s daily limit is reached. Try again tomorrow, or get the zip another way and drop it here.",
   needsAccount: "GGNetwork doesn’t have this mod ready. Get the zip another way and drop it here.",
+  tooBig: "GGNetwork doesn’t offer this mod because it is too big.",
+  refused: "GGNetwork doesn’t offer this mod.",
+  adultContent: "GGNetwork doesn’t offer mods with adult content.",
+  membersOnly: "GGNetwork offers this mod to its paying members only.",
   notResponding:
     "GGNetwork isn’t responding. Try again in a few minutes, or get the zip another way and drop it here.",
 };
