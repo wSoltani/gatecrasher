@@ -26,3 +26,7 @@ lto = "thin"
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Unpacking game packages is many times slower without optimisation.
+[profile.dev.package.oozextract]
+opt-level = 3

@@ -9,6 +9,12 @@ export interface InstallSource {
   version?: string;
 }
 
+/** A mod that could be patched for the Epic version, waiting for the person's answer. */
+export interface PatchOffer {
+  key: string;
+  title: string;
+}
+
 export interface DownloadJob {
   id: number;
   name: string;
@@ -27,6 +33,8 @@ interface UiState {
   revealMod: string | null;
   /** Files waiting for the Install dialog, which shows the first. */
   installs: InstallSource[];
+  /** Mods to offer a patch for, one dialog at a time. */
+  patchOffers: PatchOffer[];
   downloads: DownloadJob[];
   update: UpdateInfo | null;
   updateOpen: boolean;
@@ -37,6 +45,8 @@ interface UiState {
   openInstall: (install: InstallSource) => void;
   replaceInstall: (install: InstallSource) => void;
   closeInstall: () => void;
+  offerPatches: (offers: PatchOffer[]) => void;
+  closePatchOffer: () => void;
   trackDownload: (event: Extract<AppEvent, { type: "download" }>) => void;
   dismissDownload: (id: number) => void;
   setUpdate: (update: UpdateInfo | null) => void;
@@ -49,6 +59,7 @@ export const useUi = create<UiState>((set) => ({
   selectedMod: null,
   revealMod: null,
   installs: [],
+  patchOffers: [],
   downloads: [],
   update: null,
   updateOpen: false,
@@ -60,6 +71,8 @@ export const useUi = create<UiState>((set) => ({
   replaceInstall: (install) =>
     set((state) => ({ installs: [install, ...state.installs.slice(1)] })),
   closeInstall: () => set((state) => ({ installs: state.installs.slice(1) })),
+  offerPatches: (offers) => set((state) => ({ patchOffers: [...state.patchOffers, ...offers] })),
+  closePatchOffer: () => set((state) => ({ patchOffers: state.patchOffers.slice(1) })),
   trackDownload: (event) =>
     set((state) => {
       const others = state.downloads.filter((job) => job.id !== event.id);

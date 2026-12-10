@@ -16,6 +16,7 @@ pub mod modinfo;
 pub mod modlist;
 pub mod storage;
 pub mod text;
+pub mod texture_cache;
 pub mod upk;
 pub mod workshop;
 

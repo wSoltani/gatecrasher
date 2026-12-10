@@ -166,6 +166,12 @@ impl Game {
         self.store == Store::Epic && self.edition == Edition::Wotc
     }
 
+    /// Whether mods can expect the game's textures at other places than this copy keeps them.
+    /// Mods are cooked against the Steam version; the Epic one arranges its texture files anew.
+    pub fn arranges_textures_anew(&self) -> bool {
+        self.store == Store::Epic
+    }
+
     /// Whether the Alien Hunters DLC, which the game knows as `DLC_2`, is installed.
     pub fn has_alien_hunters(&self) -> bool {
         self.game_dir().join("XComGame").join("DLC").join("DLC_2").is_dir()

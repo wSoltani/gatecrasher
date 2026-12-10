@@ -31,6 +31,7 @@ const ORDER: Check[] = [
   "epicPatch",
   "highlander",
   "alienHunters",
+  "steamTextures",
   "missingRequired",
   "incompatible",
   "runOrderCycle",
@@ -42,12 +43,13 @@ const ORDER: Check[] = [
 
 /**
  * The checks that apply to a game. The base game has no RequiresXPACK rule and no Highlander
- * for Alien Hunters, War of the Chosen no wrong-game rule, and only its Epic version needs the patch.
+ * for Alien Hunters, War of the Chosen no wrong-game rule, and only its Epic version needs the
+ * patch. Only the Epic version keeps its textures at other places than mods expect.
  */
 function checksFor({ edition, store }: Game): Check[] {
   const skipped: Check[] =
     edition === "wotc" ? ["wrongGame"] : ["missingFlag", "alienHunters", "epicPatch"];
-  if (store !== "epic") skipped.push("epicPatch");
+  if (store !== "epic") skipped.push("epicPatch", "steamTextures");
   return ORDER.filter((check) => !skipped.includes(check));
 }
 

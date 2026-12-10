@@ -16,6 +16,7 @@ import type {
   ErrorReport,
   Finding,
   Game,
+  InstallStep,
   Library,
   Lookup,
   Mod,
@@ -276,6 +277,7 @@ function seedMod(seed: Seed, index: number): Mod {
         ]
       : [],
     needs: seed.needs ?? (seed.workshopId ? [] : null),
+    misplacedTextures: 0,
     overrides: (seed.replaces ?? []).map((baseClass) => ({
       baseClass,
       modClass: `${seed.dlcName}_${baseClass}`,
@@ -551,6 +553,16 @@ function findingsOf(gameId: number): Finding[] {
     });
   }
 
+  if (store === "epic")
+    for (const mod of on.filter((each) => each.misplacedTextures > 0))
+      found.push({
+        ...base,
+        id: `SteamTextures:${mod.dlcName}`.toLowerCase(),
+        check: "steamTextures",
+        mods: [ref(mod)],
+        fixes: [{ kind: "patchTextures", key: mod.key, title: mod.title }],
+      });
+
   const lists = (mod: Mod, workshopId: number) =>
     (mod.needs ?? []).some((need) => need.workshopId === workshopId);
   const needing = on.filter((mod) => mod.usesHighlander || lists(mod, 1134256495));
@@ -684,16 +696,19 @@ const listeners = new Set<(event: AppEvent) => void>();
 const emit = (event: AppEvent) => listeners.forEach((listener) => listener(event));
 const wait = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
+const LONG_WAR = { dlcName: "LongWarOfTheChosen", title: "Long War of the Chosen" };
+
 /** Sizes of the plans that were opened, and the ones asked to stop while installing. */
 const planned = new Map<string, number>();
 const stopped = new Set<string>();
 
-async function unpack(token: string, keepArchive: boolean): Promise<void> {
+async function unpack(token: string, keepArchive: boolean, check: boolean): Promise<void> {
   const total = planned.get(token) ?? 0;
   const parts = total > 1e9 ? 40 : 4;
-  for (const step of keepArchive
-    ? (["unpacking", "keepingArchive"] as const)
-    : (["unpacking"] as const)) {
+  const steps: InstallStep[] = ["unpacking"];
+  if (keepArchive) steps.push("keepingArchive");
+  if (check) steps.push("checking");
+  for (const step of steps) {
     for (let part = 0; part < parts; part += 1) {
       emit({ type: "install", token, step, done: (total * part) / parts, total });
       await wait(100);
@@ -922,6 +937,17 @@ const handlers: Handlers = {
       state.epicPatched = true;
       log(gameId, { kind: "epicPatched" });
     }
+    if (fix.kind === "patchTextures") {
+      const total = 2_400_000_000;
+      for (let part = 0; part <= 30; part += 1) {
+        emit({ type: "patch", key: fix.key, done: (total * part) / 30, total });
+        await wait(100);
+      }
+      modsOf(gameId)
+        .filter((mod) => mod.key === fix.key)
+        .forEach((mod) => (mod.misplacedTextures = 0));
+      log(gameId, { kind: "texturesPatched", mods: [fix.title] });
+    }
     return { library: library(gameId), activityId: null };
   },
   ignore_finding: ({ gameId, finding, ignored }) => {
@@ -985,9 +1011,30 @@ const handlers: Handlers = {
     if (name.includes("empty")) fail("noMod", "no mod");
     if (name.includes("broken")) fail("archive", "bad archive");
     const second = name.includes("pack");
-    const size = name.includes("long") ? 3_350_000_000 : 13_400_000;
+    const longWar = name.includes("long");
+    const size = longWar ? 3_350_000_000 : 13_400_000;
     const token = `plan-${state.nextId++}`;
     planned.set(token, size + (second ? 1_200_000 : 0));
+    if (longWar)
+      return {
+        token,
+        sourceName: name,
+        mods: [
+          {
+            dlcName: LONG_WAR.dlcName,
+            title: LONG_WAR.title,
+            size,
+            requiresXpack: true,
+            workshopId: 2683996590,
+            archiveFolder: null,
+            installed: modsOf(gameId).some((mod) => mod.dlcName === LONG_WAR.dlcName)
+              ? LONG_WAR.title
+              : null,
+            otherGame: null,
+            needs: [],
+          },
+        ],
+      };
     return {
       token,
       sourceName: name,
@@ -1030,26 +1077,34 @@ const handlers: Handlers = {
   install: async ({ gameId, request }) => {
     requireStopped();
     stopped.delete(request.token);
-    await unpack(request.token, request.keepArchive);
+    const epic = gameOf(gameId).store === "epic";
+    await unpack(request.token, request.keepArchive, epic);
     await wait(200);
     planned.delete(request.token);
-    const titles = request.mods.map((choice) =>
-      choice.dlcName === "EvacAllWotC" ? "Evac All" : "Community Highlander",
-    );
+    const titleOf = (dlcName: string) =>
+      dlcName === LONG_WAR.dlcName
+        ? LONG_WAR.title
+        : dlcName === "EvacAllWotC"
+          ? "Evac All"
+          : "Community Highlander";
+    const titles = request.mods.map((choice) => titleOf(choice.dlcName));
     for (const choice of request.mods) {
       if (modsOf(gameId).some((mod) => mod.dlcName === choice.dlcName)) continue;
+      const longWar = choice.dlcName === LONG_WAR.dlcName;
       const added = seedMod(
         {
-          title: "Evac All",
+          title: longWar ? LONG_WAR.title : "Evac All",
           dlcName: choice.dlcName,
           source: "workshop",
           on: request.turnOn,
-          size: 1.2e6,
+          size: longWar ? 3.35e9 : 1.2e6,
           daysAgo: 0,
           category: "Gameplay",
         },
         3,
       );
+      // Long War ships packages cooked against the Steam version's texture files.
+      if (longWar && epic) added.misplacedTextures = 1091;
       state.mods.set(gameId, [...modsOf(gameId), added]);
     }
     state.waiting = state.waiting.filter((item) => item.workshopId !== 1127539414);

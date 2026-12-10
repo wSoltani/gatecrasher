@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::game::{Edition, Game, LaunchMethod, ModRoot, RootKind, Store, WriteMethod};
+use crate::texture_cache::Checked;
 use crate::workshop::Needed;
 
 const SCHEMA: &str = "
@@ -178,6 +179,9 @@ pub struct ModMeta {
     pub broken: bool,
     /// What the mod's Workshop page says it needs; `None` until the page has been read.
     pub needs: Option<Vec<Needed>>,
+    /// Whether the mod's cooked packages expect the game's textures where this game keeps
+    /// them; `None` until they have been looked at.
+    pub textures: Option<Checked>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -243,6 +247,10 @@ pub enum Change {
     },
     /// The Community Highlander was patched for the Epic build.
     EpicPatched,
+    /// Mods were given the places this game keeps its textures at.
+    TexturesPatched {
+        mods: Vec<String>,
+    },
     RecycleEmptied {
         mods: usize,
         bytes: u64,
