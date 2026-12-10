@@ -24,8 +24,8 @@ import { pickArchive } from "@/features/install/pick";
 import { cn } from "@/lib/cn";
 import { WORKSHOP_PROBLEMS } from "@/lib/copy";
 import { call, imageUrl } from "@/lib/ipc";
-import { openUrl } from "@/lib/links";
-import type { Lookup, Waiting, WorkshopItem } from "@/lib/types";
+import { openUrl, skymodsSearchUrl } from "@/lib/links";
+import type { Lookup, Waiting, WorkshopItem, WorkshopProblem } from "@/lib/types";
 
 import { type Card, useWorkshop, waitingKey } from "./workshop";
 
@@ -91,6 +91,23 @@ function useOpenDownload() {
       return false;
     }
   };
+}
+
+/** Problems another site can't help with: the link itself is wrong. */
+const WRONG_LINK: ReadonlySet<WorkshopProblem> = new Set(["notFound", "otherGame"]);
+
+function ZipDrop() {
+  return (
+    <DropArea
+      className="min-h-[150px]"
+      title="Drop the zip here"
+      description="Or choose it from where your browser saved it"
+    >
+      <Button size="sm" icon={FileZip} onClick={() => void pickArchive("workshop")}>
+        Choose zip
+      </Button>
+    </DropArea>
+  );
 }
 
 function CardShell({
@@ -170,27 +187,71 @@ function ResultCard({ card }: { card: Card }) {
   };
 
   if (!item) {
+    const reason = problem ?? "notResponding";
+    const lookOnSkymods = async () => {
+      try {
+        await openUrl(skymodsSearchUrl(workshopId));
+        markOpened(workshopId);
+      } catch (error) {
+        showError(error);
+      }
+    };
+
+    if (opened) {
+      return (
+        <CardShell
+          title={`Workshop ID ${workshopId}`}
+          workshopId={workshopId}
+          actions={
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={ArrowSquareOut}
+              onClick={() => void lookOnSkymods()}
+            >
+              Open again
+            </Button>
+          }
+          status={
+            <>
+              <ArrowSquareOut size={16} className="mt-px shrink-0 text-accent" />
+              <span>Opened Skymods in your browser. Save the zip, then drop it here.</span>
+            </>
+          }
+        >
+          <ZipDrop />
+        </CardShell>
+      );
+    }
+
     return (
       <CardShell
         failed
         title={`Workshop ID ${workshopId}`}
         workshopId={workshopId}
         actions={
-          problem === "notResponding" && (
-            <Button
-              size="sm"
-              icon={ArrowsClockwise}
-              disabled={retrying}
-              onClick={() => void retry()}
-            >
-              Try again
-            </Button>
-          )
+          <>
+            {reason === "notResponding" && (
+              <Button
+                size="sm"
+                icon={ArrowsClockwise}
+                disabled={retrying}
+                onClick={() => void retry()}
+              >
+                Try again
+              </Button>
+            )}
+            {!WRONG_LINK.has(reason) && (
+              <Button size="sm" icon={ArrowSquareOut} onClick={() => void lookOnSkymods()}>
+                Look on Skymods
+              </Button>
+            )}
+          </>
         }
         status={
           <>
             <WarningCircle size={16} className="mt-px shrink-0" />
-            <span data-selectable>{WORKSHOP_PROBLEMS[problem ?? "notResponding"]}</span>
+            <span data-selectable>{WORKSHOP_PROBLEMS[reason]}</span>
           </>
         }
       />
@@ -220,15 +281,7 @@ function ResultCard({ card }: { card: Card }) {
           </>
         }
       >
-        <DropArea
-          className="min-h-[150px]"
-          title="Drop the zip here"
-          description="Or choose it from where your browser saved it"
-        >
-          <Button size="sm" icon={FileZip} onClick={() => void pickArchive("workshop")}>
-            Choose zip
-          </Button>
-        </DropArea>
+        <ZipDrop />
       </CardShell>
     );
   }
@@ -408,13 +461,17 @@ function usePreparingPoll(cards: Card[]) {
 
 function Lookups() {
   const { data: waiting } = useWaitingList();
+  const { data: library } = useLibrary();
   const cards = useWorkshop((state) => state.cards);
   usePreparingPoll(cards);
 
   const stillWaiting = new Set(waiting?.map((item) => item.workshopId));
-  const shown = cards.filter(
-    (card) => !card.opened || !waiting || stillWaiting.has(card.lookup.workshopId),
-  );
+  const installed = new Set(library?.mods.map((mod) => mod.workshopId));
+  const shown = cards.filter(({ opened, lookup }) => {
+    if (!opened) return true;
+    if (!lookup.item) return !installed.has(lookup.workshopId);
+    return !waiting || stillWaiting.has(lookup.workshopId);
+  });
   const step = shown.some((card) => card.opened)
     ? 3
     : shown.some((card) => card.lookup.item?.url)

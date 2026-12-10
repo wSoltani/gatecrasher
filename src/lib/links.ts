@@ -10,6 +10,9 @@ export const WORKSHOP_URL = "https://steamcommunity.com/app/268500/workshop/";
 export const nexusSearchUrl = (name: string) =>
   `${NEXUS_URL}/search/?gsearch=${encodeURIComponent(name)}`;
 
+export const skymodsSearchUrl = (workshopId: number) =>
+  `https://catalogue.smods.ru/?s=${workshopId}&app=268500`;
+
 export function openUrl(url: string): Promise<null> {
   return call("open_url", { url });
 }
