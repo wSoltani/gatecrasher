@@ -1,7 +1,8 @@
 name: Release cache
 
 # A release run can read caches saved on main but not those of an earlier tag.
-# This compiles the release dependencies on main so the next tag starts from them.
+# This compiles the release dependencies on main so the next tag starts from them,
+# and only when no cache for the current dependencies is saved yet.
 on:
   push:
     branches: [main]
@@ -15,8 +16,25 @@ permissions:
   contents: read
 
 jobs:
+  check:
+    name: Look for a saved cache
+    runs-on: windows-latest
+    outputs:
+      saved: ${{ steps.cache.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        id: cache
+        with:
+          shared-key: release
+          lookup-only: true
+          save-if: false
+
   warm:
     name: Compile the release dependencies
+    needs: check
+    if: needs.check.outputs.saved != 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
