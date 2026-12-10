@@ -2,6 +2,7 @@ pub mod app;
 pub mod archive;
 pub mod checks;
 pub mod detect;
+pub mod epic;
 pub mod error;
 pub mod game;
 pub mod github;
