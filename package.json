@@ -15,6 +15,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "check:tauri": "node scripts/check-tauri-versions.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

@@ -1,3 +1,5 @@
+<img src="docs/gatecrasher-logo.png" alt="Gatecrasher logo" width="160" />
+
 # Gatecrasher
 
 Gatecrasher is a mod manager for XCOM 2 and War of the Chosen on Windows. It works with copies
@@ -73,15 +75,16 @@ with every control is at `#/kit`.
 
 ### Check your changes
 
-| Command                                                 | What it checks                           |
-| ------------------------------------------------------- | ---------------------------------------- |
-| `pnpm lint`                                             | ESLint rules                             |
-| `pnpm typecheck`                                        | TypeScript types                         |
-| `pnpm test`                                             | Interface tests                          |
-| `pnpm format`                                           | Formats the interface code with Prettier |
-| `cargo fmt --all`                                       | Formats the Rust code                    |
-| `cargo clippy --workspace --all-targets -- -D warnings` | Rust lints                               |
-| `cargo test --workspace`                                | Core tests                               |
+| Command                                                 | What it checks                                                              |
+| ------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `pnpm lint`                                             | ESLint rules                                                                |
+| `pnpm typecheck`                                        | TypeScript types                                                            |
+| `pnpm test`                                             | Interface tests                                                             |
+| `pnpm check:tauri`                                      | The Tauri JavaScript packages and Rust crates are on the same minor version |
+| `pnpm format`                                           | Formats the interface code with Prettier                                    |
+| `cargo fmt --all`                                       | Formats the Rust code                                                       |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Rust lints                                                                  |
+| `cargo test --workspace`                                | Core tests                                                                  |
 
 The Rust commands compile the app crate, which embeds the built interface, so run `pnpm build`
 once before them. CI runs all of these on every pull request.
