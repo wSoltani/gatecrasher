@@ -111,12 +111,18 @@ pub enum Theme {
     System,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Channel {
-    #[default]
     Stable,
     Beta,
+}
+
+impl Channel {
+    /// A pre-release build follows the beta channel, so it keeps getting the betas after it.
+    pub fn for_version(version: &str) -> Self {
+        if version.contains('-') { Self::Beta } else { Self::Stable }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,7 +142,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: Theme::Dark,
-            channel: Channel::Stable,
+            channel: Channel::for_version(env!("CARGO_PKG_VERSION")),
             check_updates_on_start: true,
             backups_to_keep: 20,
             setup_done: false,
@@ -187,21 +193,57 @@ pub struct Profile {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Change {
-    Installed { mods: Vec<String> },
-    Removed { mods: Vec<String> },
-    Restored { mods: Vec<String> },
-    TurnedOn { mods: Vec<String> },
-    TurnedOff { mods: Vec<String> },
-    ProfileSwitched { from: String, to: String },
-    ProfileDeleted { name: String },
-    ProfileImported { name: String },
-    FlagAdded { mods: Vec<String> },
-    DuplicateResolved { kept: String },
-    ConfigSaved { file: String, title: String },
-    ConfigRestored { file: String, title: String },
-    BackupRestored { file: String },
-    Downloaded { name: String },
-    RecycleEmptied { mods: usize, bytes: u64 },
+    Installed {
+        mods: Vec<String>,
+    },
+    Removed {
+        mods: Vec<String>,
+    },
+    Restored {
+        mods: Vec<String>,
+    },
+    TurnedOn {
+        mods: Vec<String>,
+    },
+    TurnedOff {
+        mods: Vec<String>,
+    },
+    ProfileSwitched {
+        from: String,
+        to: String,
+    },
+    ProfileDeleted {
+        name: String,
+    },
+    ProfileImported {
+        name: String,
+    },
+    FlagAdded {
+        mods: Vec<String>,
+    },
+    DuplicateResolved {
+        kept: String,
+    },
+    ConfigSaved {
+        file: String,
+        title: String,
+    },
+    ConfigRestored {
+        file: String,
+        title: String,
+    },
+    BackupRestored {
+        file: String,
+    },
+    Downloaded {
+        name: String,
+    },
+    /// The Community Highlander was patched for the Epic build.
+    EpicPatched,
+    RecycleEmptied {
+        mods: usize,
+        bytes: u64,
+    },
 }
 
 /// How to reverse a change.
@@ -858,6 +900,12 @@ mod tests {
         settings.active_game = Some(3);
         storage.save_settings(&settings).unwrap();
         assert_eq!(storage.settings().unwrap(), settings);
+    }
+
+    #[test]
+    fn a_pre_release_follows_the_beta_channel() {
+        assert_eq!(Channel::for_version("1.0.0-beta.1"), Channel::Beta);
+        assert_eq!(Channel::for_version("1.0.0"), Channel::Stable);
     }
 
     #[test]

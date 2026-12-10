@@ -339,7 +339,7 @@ function WaitingPanel() {
           Mods you look up stay here until you import their zip, even after you close Gatecrasher.
         </Text>
       ) : (
-        <div className="-mr-2 flex min-h-0 flex-col overflow-y-auto pr-2">
+        <div className="-mx-2 flex min-h-0 flex-col overflow-y-auto px-2">
           {waiting.map((item) => (
             <WaitingRow key={item.workshopId} item={item} />
           ))}
@@ -432,7 +432,7 @@ function Lookups() {
             description="Gatecrasher asks GGNetwork for the mod, then you download the zip in your own browser and import it here."
           />
         ) : (
-          <div className="-mr-2 flex min-h-0 flex-col gap-4 overflow-y-auto pr-2">
+          <div className="-mx-2 flex min-h-0 flex-col gap-4 overflow-y-auto px-2">
             {shown.map((card) => (
               <ResultCard key={card.lookup.workshopId} card={card} />
             ))}
@@ -468,7 +468,7 @@ function SteamCopy() {
             Found in the Workshop folder
             <Count value={subscribed.length} tone="neutral" />
           </SectionTitle>
-          <div className="-mr-2 min-h-0 overflow-y-auto pr-2">
+          <div className="-mx-2 min-h-0 overflow-y-auto px-2">
             {subscribed.map((mod) => (
               <div
                 key={mod.key}

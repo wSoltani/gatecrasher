@@ -26,6 +26,10 @@ export function findingText(finding: Finding): string {
   const target = finding.target ? nameOf(finding.target) : "";
   const count = names.length;
   switch (finding.check) {
+    case "epicPatch":
+      return "The Community Highlander isn’t patched for the Epic version of the game";
+    case "alienHunters":
+      return `The Community Highlander needs its Alien Hunters part, which ${finding.targetInstalled ? "is off" : "isn’t installed"}`;
     case "highlander": {
       const who = count === 1 ? `${names[0]} needs` : `${plural(count, "mod")} need`;
       return `${who} the ${target}, which ${finding.targetInstalled ? "is off" : "isn’t installed"}`;
@@ -54,6 +58,10 @@ export function rowProblem(finding: Finding, mod: Mod): string {
   const others = finding.mods.filter((other) => other.key !== mod.key).map((other) => other.title);
   const target = finding.target ? nameOf(finding.target) : "";
   switch (finding.check) {
+    case "epicPatch":
+      return "Not patched for Epic";
+    case "alienHunters":
+      return "Needs its Alien Hunters part";
     case "highlander":
       return `Needs ${target}`;
     case "missingRequired":
@@ -76,6 +84,10 @@ export function rowProblem(finding: Finding, mod: Mod): string {
 /** The extra line under a finding that needs one. */
 export function findingDetail(finding: Finding, mods: Mod[]): string | null {
   switch (finding.check) {
+    case "epicPatch":
+      return "Without the patch the game stops while loading. Gatecrasher makes it from your game’s own files.";
+    case "alienHunters":
+      return "Your game has the Alien Hunters DLC. Without this part the Highlander reports errors at the main menu.";
     case "classClash":
       return "Only one of them can take effect. Turn one off.";
     case "runOrderCycle": {
@@ -111,14 +123,20 @@ export function fixDone(fix: Fix, finding: Finding): string {
       return `Kept one copy of ${finding.target ?? "the mod"}`;
     case "addFlag":
       return `Added RequiresXPACK=true to ${plural(fix.keys.length, "mod")}`;
+    case "epicPatch":
+      return EPIC_PATCHED;
     case "installCore":
     case "find":
       return "";
   }
 }
 
+const EPIC_PATCHED = "Patched the Community Highlander for Epic";
+
 export const CHECK_TITLES: Record<Check, string> = {
+  epicPatch: "Epic patch",
   highlander: "Community Highlander",
+  alienHunters: "Highlander for Alien Hunters",
   missingRequired: "Missing required mod",
   incompatible: "Incompatible mods",
   wrongGame: "Wrong game",
@@ -130,7 +148,9 @@ export const CHECK_TITLES: Record<Check, string> = {
 
 /** What a check says when it finds nothing. */
 export const CHECK_PASSED: Record<Check, string> = {
-  highlander: "Community Highlander is installed and on",
+  epicPatch: "The Community Highlander isn’t missing its Epic patch",
+  highlander: "No mod is missing the Community Highlander",
+  alienHunters: "The Community Highlander isn’t missing its Alien Hunters part",
   missingRequired: "Required mods are on",
   incompatible: "No incompatible mods on",
   wrongGame: "Every mod on is for this game",
@@ -156,6 +176,8 @@ export function fixLabel(fix: Fix, finding?: Finding): string {
       return fix.keys.length === 1
         ? "Add it"
         : `Add it to all ${finding?.mods.length ?? fix.keys.length}`;
+    case "epicPatch":
+      return "Patch it";
   }
 }
 
@@ -188,6 +210,8 @@ export function changeText(change: Change): string {
       return `Imported profile ${change.name}`;
     case "downloaded":
       return `Downloaded ${change.name}`;
+    case "epicPatched":
+      return EPIC_PATCHED;
     case "duplicateResolved":
       return `Kept one copy of ${change.kept}`;
     case "configSaved":
@@ -236,6 +260,10 @@ export function errorText(report: ErrorReport): string {
       return `${report.subject ?? "That"} was not found.`;
     case "invalid":
       return report.subject ?? report.message;
+    case "epicPatchGame":
+      return "Gatecrasher couldn’t read the game’s own files to make the Epic patch. Verify the game in the Epic Games Launcher, then try again.";
+    case "epicPatchHighlander":
+      return "This Community Highlander doesn’t fit Gatecrasher’s Epic patch. Install the Highlander again, or check for a Gatecrasher update.";
     case "io":
     case "internal":
       return `Something went wrong: ${report.message}`;

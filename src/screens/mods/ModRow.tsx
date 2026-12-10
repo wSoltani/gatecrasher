@@ -74,7 +74,7 @@ export const ModRow = memo(function ModRow({
         }
       }}
       className={cn(
-        "flex h-16 items-center gap-3.5 rounded-md px-3 outline-offset-[-2px]",
+        "flex h-16 cursor-pointer items-center gap-3.5 rounded-md px-3 outline-offset-[-2px]",
         selected ? "bg-selected" : "hover:bg-hover",
       )}
     >

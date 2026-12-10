@@ -70,7 +70,7 @@ impl App {
         for found in &mut mods {
             found.has_archive = archived.contains(&found.dlc_name.to_lowercase());
         }
-        let findings = checks::run(game.edition, &mods, &self.storage.ignored_findings(game.id)?);
+        let findings = checks::run(game, &mods, &self.storage.ignored_findings(game.id)?);
         let crash = self.storage.crash(game.id)?.and_then(|crash| serde_json::from_str(&crash).ok());
         Ok(Library {
             game_id: game.id,
@@ -219,10 +219,21 @@ impl App {
             Fix::TurnOff { key, .. } => self.set_enabled(game_id, &[key], false),
             Fix::KeepCopy { key, .. } => self.keep_copy(game_id, &key),
             Fix::AddFlag { keys } => self.add_flag(game_id, &keys),
+            Fix::EpicPatch => self.apply_epic_patch(game_id),
             Fix::InstallCore { .. } | Fix::Find { .. } => {
                 Err(Error::Invalid("this fix happens on the Get mods screen".into()))
             }
         }
+    }
+
+    fn apply_epic_patch(&self, game_id: i64) -> Result<Outcome> {
+        let _writing = self.exclusive()?;
+        let game = self.storage.game(game_id)?;
+        if self.patch_for_epic(&game)? {
+            self.log(&game, Change::EpicPatched, None, None)?;
+        }
+        // The patch has no undo; installing the Highlander again brings back its own files.
+        Ok(Outcome { library: self.snapshot(&game)?, activity_id: None })
     }
 
     fn keep_copy(&self, game_id: i64, key: &str) -> Result<Outcome> {

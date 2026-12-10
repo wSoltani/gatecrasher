@@ -7,7 +7,6 @@ import { showError } from "@/app/library";
 import { type DownloadJob, useUi } from "@/app/store";
 import { Button } from "@/components/ui/button";
 import { ErrorBlock, ModArt, Progress, Skeleton } from "@/components/ui/surfaces";
-import { Mono } from "@/components/ui/text";
 import { errorText } from "@/lib/copy";
 import { call, reportOf } from "@/lib/ipc";
 import type { CoreModStatus } from "@/lib/types";
@@ -108,7 +107,7 @@ export function CoreModsTab() {
                 <ModArt />
                 <div className="flex min-w-0 flex-col gap-1">
                   <span className="truncate text-14 font-medium text-fg">{mod.name}</span>
-                  <Mono className="truncate text-fg-faint">{mod.dlcName}</Mono>
+                  <span className="truncate text-13 text-fg-muted">{mod.summary}</span>
                 </div>
               </div>
               <span className="text-14 text-fg-2">

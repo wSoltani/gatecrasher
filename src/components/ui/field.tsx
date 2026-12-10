@@ -11,7 +11,7 @@ import {
 import { cn } from "@/lib/cn";
 
 const control =
-  "border-line-2 bg-field text-fg placeholder:text-fg-faint block w-full rounded-md border outline-offset-0 disabled:opacity-45";
+  "border-line-2 bg-field text-fg placeholder:text-fg-faint block w-full rounded-md border -outline-offset-2 disabled:opacity-45";
 
 export function FieldError({ children }: { children: ReactNode }) {
   return (
@@ -107,7 +107,7 @@ export function SearchField({ label, value, onValueChange, className, ref }: Sea
   return (
     <label
       className={cn(
-        "flex h-9 shrink-0 items-center gap-2 rounded-md border border-line-2 bg-field px-2.5 text-fg-faint focus-within:outline-2 focus-within:outline-accent",
+        "flex h-9 shrink-0 items-center gap-2 rounded-md border border-line-2 bg-field px-2.5 text-fg-faint focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent",
         className,
       )}
     >

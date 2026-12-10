@@ -3,7 +3,7 @@
  * work, screenshots and tests. It is loaded on demand and never inside the app itself.
  *
  * `?mock=` in the address picks a starting state: `first-run`, `empty`, `running`, `crashed`,
- * `update`, `slow`. `?theme=light` starts in the light theme.
+ * `update`, `slow`, `old-epic`, `unpatched`. `?theme=light` starts in the light theme.
  */
 import type { Backend, Command } from "./ipc";
 import type {
@@ -329,6 +329,7 @@ interface State {
   backups: BackupEntry[];
   running: boolean;
   crashed: boolean;
+  epicPatched: boolean;
   configs: Map<string, { text: string; original: string }>;
   nextId: number;
 }
@@ -378,6 +379,7 @@ const state: State = {
   ],
   recycled: [],
   backups: [],
+  epicPatched: scenario !== "unpatched",
   running: scenario === "running",
   crashed: scenario === "crashed",
   configs: new Map(),
@@ -513,6 +515,34 @@ function findingsOf(gameId: number): Finding[] {
   const found: Finding[] = [];
   const base = { blocking: true, target: null, targetInstalled: false, order: [], ignored: false };
   const highlander = "X2WOTCCommunityHighlander";
+  const alienHunters = "DLC2CommunityHighlander";
+  const { store, edition } = gameOf(gameId);
+
+  const core = on.find((mod) => mod.dlcName === highlander);
+  if (core && edition === "wotc" && store === "epic" && !state.epicPatched)
+    found.push({
+      ...base,
+      id: "EpicPatch",
+      check: "epicPatch",
+      mods: [ref(core)],
+      fixes: [{ kind: "epicPatch" }],
+    });
+  if (core && scenario === "unpatched" && edition === "wotc" && !isOn(alienHunters)) {
+    const copy = mods.find((mod) => mod.dlcName === alienHunters);
+    found.push({
+      ...base,
+      id: "AlienHunters",
+      check: "alienHunters",
+      mods: [ref(core)],
+      target: alienHunters,
+      targetInstalled: Boolean(copy),
+      fixes: [
+        copy
+          ? { kind: "turnOn", key: copy.key, title: copy.title }
+          : { kind: "installCore", dlcName: alienHunters },
+      ],
+    });
+  }
 
   const needing = on.filter((mod) => mod.usesHighlander);
   if (needing.length > 0 && !isOn(highlander)) {
@@ -641,7 +671,7 @@ const CORE: Omit<CoreModStatus, "installed" | "installedVersion" | "updateAvaila
   {
     dlcName: "DLC2CommunityHighlander",
     name: "Highlander for Alien Hunters",
-    summary: "Highlander support for the Alien Hunters DLC",
+    summary: "For mods that change the Alien Hunters DLC",
     repo: "X2CommunityCore/X2WOTCCommunityHighlander",
     edition: "wotc",
     latest: {
@@ -833,9 +863,14 @@ const handlers: Handlers = {
     );
     return { library: library(gameId), activityId };
   },
-  apply_fix: ({ gameId, fix }) => {
+  apply_fix: async ({ gameId, fix }) => {
     if (fix.kind === "turnOn" || fix.kind === "turnOff")
       return handlers.set_enabled({ gameId, keys: [fix.key], enabled: fix.kind === "turnOn" });
+    if (fix.kind === "epicPatch") {
+      await wait(1500);
+      state.epicPatched = true;
+      log(gameId, { kind: "epicPatched" });
+    }
     return { library: library(gameId), activityId: null };
   },
   ignore_finding: ({ gameId, finding, ignored }) => {
@@ -1195,6 +1230,14 @@ const handlers: Handlers = {
     return created;
   },
   play_state: () => ({ running: state.running, crash: library(1).crash }),
+  launch_line_to_paste: ({ gameId }) => {
+    const { store, launchOptions: options } = gameOf(gameId);
+    if (store !== "epic" || scenario !== "old-epic") return null;
+    const language = options.language ? [`-language=${options.language}`] : [];
+    return [...options.flags, ...language, options.extra]
+      .filter((argument) => argument && !/^-(review|noRedScreens)$/i.test(argument))
+      .join(" ");
+  },
   launch: ({ gameId }) => {
     emit({ type: "game", gameId, state: "starting" });
     void (async () => {

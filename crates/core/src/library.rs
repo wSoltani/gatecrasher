@@ -18,6 +18,8 @@ use crate::text;
 
 pub const WOTC_HIGHLANDER: &str = "X2WOTCCommunityHighlander";
 pub const BASE_HIGHLANDER: &str = "X2CommunityHighlander";
+/// The part of the War of the Chosen Highlander that a game with the Alien Hunters DLC also needs.
+pub const ALIEN_HUNTERS_HIGHLANDER: &str = "DLC2CommunityHighlander";
 
 pub fn highlander(edition: Edition) -> &'static str {
     match edition {
@@ -348,7 +350,7 @@ pub(crate) mod fixtures {
             fs::write(edition.exe(&root), "").unwrap();
             let game = Game {
                 id: 1,
-                store: Store::Epic,
+                store: Store::Steam,
                 edition,
                 root,
                 config_dir,

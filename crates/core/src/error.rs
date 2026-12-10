@@ -37,6 +37,8 @@ pub enum Error {
     NotFound(String),
     #[error("{0}")]
     Invalid(String),
+    #[error("the Epic patch does not fit {}: {detail}", if *.of_game { "the game's files" } else { "this Community Highlander" })]
+    EpicPatch { of_game: bool, detail: String },
 }
 
 impl Error {
@@ -62,6 +64,8 @@ impl Error {
             Self::GameRunning => ErrorKind::GameRunning,
             Self::NotFound(_) => ErrorKind::NotFound,
             Self::Invalid(_) => ErrorKind::Invalid,
+            Self::EpicPatch { of_game: true, .. } => ErrorKind::EpicPatchGame,
+            Self::EpicPatch { of_game: false, .. } => ErrorKind::EpicPatchHighlander,
         }
     }
 }
@@ -82,6 +86,8 @@ pub enum ErrorKind {
     GameRunning,
     NotFound,
     Invalid,
+    EpicPatchGame,
+    EpicPatchHighlander,
 }
 
 /// An error as the interface receives it: a kind to word the message from, the technical

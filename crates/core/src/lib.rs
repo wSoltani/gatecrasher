@@ -2,6 +2,8 @@ pub mod app;
 pub mod archive;
 pub mod checks;
 pub mod detect;
+pub mod epic;
+pub mod epic_patch;
 pub mod error;
 pub mod game;
 pub mod github;
@@ -13,6 +15,7 @@ pub mod modinfo;
 pub mod modlist;
 pub mod storage;
 pub mod text;
+pub mod upk;
 pub mod workshop;
 
 pub use app::App;

@@ -167,9 +167,13 @@ mod epic {
         install_location: PathBuf,
     }
 
+    /// The current launcher keeps a journal of installs; the one before it wrote a manifest per game.
     pub fn installs() -> Vec<FoundInstall> {
-        let Some(manifests) = manifests_dir() else { return Vec::new() };
-        installs_in(&manifests)
+        let journalled = crate::epic::journal()
+            .and_then(|journal| crate::epic::install_dir(&journal))
+            .and_then(|root| install_at(Store::Epic, root));
+        let listed = manifests_dir().map(|manifests| installs_in(&manifests)).unwrap_or_default();
+        journalled.into_iter().chain(listed).collect()
     }
 
     pub fn installs_in(manifests: &Path) -> Vec<FoundInstall> {

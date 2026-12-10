@@ -219,13 +219,37 @@
     user-select: none;
   }
 
+  /* Lets touch and pen drag the window by its title bar on Windows. */
+  [data-tauri-drag-region] {
+    app-region: drag;
+  }
+
   input,
   textarea,
   [data-selectable] {
     user-select: text;
   }
 
-  button {
+  button,
+  a,
+  summary,
+  label[for],
+  [role="button"],
+  [role="tab"],
+  [role="switch"],
+  [role="radio"],
+  [role="checkbox"],
+  [role="combobox"],
+  [role="option"],
+  [role="menuitem"],
+  [role="menuitemradio"],
+  [role="menuitemcheckbox"] {
+    cursor: pointer;
+  }
+
+  :disabled,
+  [aria-disabled="true"],
+  [data-disabled] {
     cursor: default;
   }
 

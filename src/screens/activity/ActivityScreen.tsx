@@ -43,6 +43,7 @@ const ICONS: Record<Change["kind"], Icon> = {
   profileDeleted: UsersThree,
   profileImported: DownloadSimple,
   downloaded: DownloadSimple,
+  epicPatched: Wrench,
   duplicateResolved: Copy,
   configSaved: FileText,
   configRestored: FileText,

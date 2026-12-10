@@ -8,9 +8,9 @@ use super::App;
 use crate::detect::{self, FoundInstall};
 use crate::error::{Error, ErrorReport, Result};
 use crate::game::{
-    Edition, Game, LaunchMethod, LaunchOptions, ModRoot, RootKind, WriteMethod, default_mods_dir,
+    self, Edition, Game, LaunchMethod, LaunchOptions, ModRoot, RootKind, Store, WriteMethod, default_mods_dir,
 };
-use crate::{library, modlist};
+use crate::{epic, library, modlist};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,17 +44,32 @@ pub struct WriteTests {
     pub default: WriteTest,
 }
 
-fn config_dir_for(edition: Edition) -> PathBuf {
-    edition.default_config_dir().unwrap_or_else(|| {
-        let home = dirs::home_dir().unwrap_or_default();
-        let folder = if edition == Edition::Wotc { "XCOM2 War of the Chosen" } else { "XCOM2" };
-        home.join("Documents").join("My Games").join(folder).join("XComGame").join("Config")
-    })
+/// Where beta 1 pointed an Epic game: the folder the Steam build uses, which the Epic build never reads.
+fn corrected_config_dir(game: &Game, my_games: &Path) -> Option<PathBuf> {
+    let own = game.edition.user_config_dir(game.store, my_games);
+    let shared = game.edition.user_config_dir(Store::Other, my_games);
+    (own != shared && game.config_dir == shared && own.is_dir()).then_some(own)
+}
+
+/// What the user already has Epic pass to the game, so taking over its launch options loses nothing.
+fn epic_arguments(store: Store) -> Option<String> {
+    let settings = epic::settings_file().filter(|_| store == Store::Epic)?;
+    epic::launch_arguments(&settings)
 }
 
 impl App {
     pub fn games(&self) -> Result<Vec<Game>> {
         self.storage.games()
+    }
+
+    pub(super) fn correct_config_dirs(&self, my_games: &Path) -> Result<()> {
+        for mut game in self.storage.games()? {
+            if let Some(folder) = corrected_config_dir(&game, my_games) {
+                game.config_dir = folder;
+                self.storage.save_game(&game)?;
+            }
+        }
+        Ok(())
     }
 
     /// How many mods each game has, for the game switcher.
@@ -91,7 +106,14 @@ impl App {
                         .filter(|folder| folder.is_dir())
                         .map(|folder| ModRoot { path: folder.clone(), kind: RootKind::Workshop }),
                 );
-                self.storage.add_game(install.store, *edition, &found.root, &config_dir_for(*edition), &roots)
+                let config_dir = edition.user_config_dir(install.store, &game::my_games());
+                let mut game =
+                    self.storage.add_game(install.store, *edition, &found.root, &config_dir, &roots)?;
+                if let Some(arguments) = epic_arguments(install.store) {
+                    game.launch_options.extra = arguments;
+                    self.storage.save_game(&game)?;
+                }
+                Ok(game)
             })
             .collect()
     }
@@ -215,7 +237,30 @@ impl App {
 mod tests {
     use super::*;
     use crate::app::testing::Bench;
-    use crate::game::Store;
+
+    #[test]
+    fn an_epic_game_moves_to_the_folder_the_epic_build_reads() {
+        let bench = Bench::new(Edition::Wotc);
+        let my_games = bench.fake.folder.path().join("My Games");
+        let shared = Edition::Wotc.user_config_dir(Store::Steam, &my_games);
+        let own = Edition::Wotc.user_config_dir(Store::Epic, &my_games);
+        assert!(own.ends_with("XCOM2 Epic/XCOM2 War of the Chosen/XComGame/Config"));
+
+        let mut game = bench.game.clone();
+        game.store = Store::Epic;
+        game.config_dir = shared.clone();
+        assert_eq!(corrected_config_dir(&game, &my_games), None);
+
+        fs::create_dir_all(&own).unwrap();
+        assert_eq!(corrected_config_dir(&game, &my_games), Some(own.clone()));
+
+        game.config_dir = my_games.join("Chosen by hand");
+        assert_eq!(corrected_config_dir(&game, &my_games), None);
+
+        game.store = Store::Steam;
+        game.config_dir = shared;
+        assert_eq!(corrected_config_dir(&game, &my_games), None);
+    }
 
     #[test]
     fn adding_an_install_stores_each_edition_once() {

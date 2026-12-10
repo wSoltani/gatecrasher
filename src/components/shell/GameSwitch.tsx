@@ -15,10 +15,11 @@ export function GameSwitch() {
   return (
     <Menu
       width={300}
+      alignOffset={12}
       trigger={
         <button
           type="button"
-          className="flex h-11 w-full items-center gap-2 rounded-md border border-line-2 bg-surface px-2.5 text-left text-13 leading-none font-medium text-fg data-[popup-open]:border-accent"
+          className="flex h-full w-full items-center gap-2 px-[22px] text-left text-13 leading-none font-medium text-fg -outline-offset-2 hover:bg-hover data-[popup-open]:bg-hover"
         >
           <StoreBadge>{storeName(game.store)}</StoreBadge>
           <span className="cap-truncate grow">{editionName(game.edition)}</span>

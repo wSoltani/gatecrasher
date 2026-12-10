@@ -17,7 +17,6 @@ import { Count, Kbd } from "@/components/ui/badges";
 import { cn } from "@/lib/cn";
 
 import { GameSwitch } from "./GameSwitch";
-import { Logo } from "./Logo";
 
 function NavItem({
   to,
@@ -64,9 +63,10 @@ export function Sidebar() {
   const problems = library?.findings.filter((finding) => !finding.ignored).length ?? 0;
 
   return (
-    <aside className="flex w-[232px] shrink-0 flex-col gap-4 border-r border-line bg-sidebar px-3 py-4">
-      <Logo />
-      <GameSwitch />
+    <aside className="flex w-[232px] shrink-0 flex-col gap-4 border-r border-line bg-sidebar px-3 pb-4">
+      <div className="-mx-3 h-14 shrink-0 border-b border-line">
+        <GameSwitch />
+      </div>
       <nav aria-label="Main" className="flex flex-col gap-0.5">
         <NavItem to="/mods" icon={PuzzlePiece}>
           Mods

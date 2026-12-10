@@ -4,13 +4,18 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::game::Edition;
-use crate::library::{Declaration, Mod, highlander};
+use crate::epic_patch;
+use crate::game::{Edition, Game};
+use crate::library::{ALIEN_HUNTERS_HIGHLANDER, Declaration, Mod, WOTC_HIGHLANDER, highlander};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Check {
+    /// The Highlander is on in an Epic copy without its patch for that build.
+    EpicPatch,
     Highlander,
+    /// The Highlander is on without its part for the Alien Hunters DLC the game has.
+    AlienHunters,
     MissingRequired,
     Incompatible,
     WrongGame,
@@ -23,7 +28,15 @@ pub enum Check {
 impl Check {
     /// Whether the finding can stop mods from loading at all.
     fn blocking(self) -> bool {
-        matches!(self, Self::Highlander | Self::MissingRequired | Self::Incompatible | Self::WrongGame)
+        matches!(
+            self,
+            Self::EpicPatch
+                | Self::Highlander
+                | Self::AlienHunters
+                | Self::MissingRequired
+                | Self::Incompatible
+                | Self::WrongGame
+        )
     }
 }
 
@@ -68,6 +81,8 @@ pub enum Fix {
     AddFlag {
         keys: Vec<String>,
     },
+    /// Patch the Highlander for the Epic build from the game's own files.
+    EpicPatch,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -109,6 +124,7 @@ impl Finding {
 }
 
 struct Context<'a> {
+    game: &'a Game,
     edition: Edition,
     mods: &'a [Mod],
     on: Vec<&'a Mod>,
@@ -116,7 +132,7 @@ struct Context<'a> {
 }
 
 impl<'a> Context<'a> {
-    fn new(edition: Edition, mods: &'a [Mod]) -> Self {
+    fn new(game: &'a Game, mods: &'a [Mod]) -> Self {
         let on: Vec<&Mod> = mods.iter().filter(|found| found.enabled && found.error.is_none()).collect();
         let mut declared: HashMap<String, Declaration> = HashMap::new();
         for declaration in on.iter().flat_map(|found| &found.declarations) {
@@ -129,7 +145,7 @@ impl<'a> Context<'a> {
             merged.run_before.extend(declaration.run_before.iter().cloned());
             merged.run_after.extend(declaration.run_after.iter().cloned());
         }
-        Self { edition, mods, on, declared }
+        Self { game, edition: game.edition, mods, on, declared }
     }
 
     fn installed(&self, dlc_name: &str) -> Option<&'a Mod> {
@@ -177,6 +193,39 @@ impl<'a> Context<'a> {
             None => vec![Fix::InstallCore { dlc_name: highlander.to_owned() }],
         };
         findings.push(finding);
+    }
+
+    /// The Highlander reports errors at the main menu when the game has the Alien Hunters DLC and
+    /// its part for that DLC isn't loaded.
+    fn alien_hunters(&self, findings: &mut Vec<Finding>) {
+        let Some(base) = self.on.iter().find(|found| found.is(WOTC_HIGHLANDER)) else { return };
+        if self.is_on(ALIEN_HUNTERS_HIGHLANDER) || !self.game.has_alien_hunters() {
+            return;
+        }
+        let mut finding = Finding::new(Check::AlienHunters, &[], vec![ModRef::from(*base)]);
+        finding.target = Some(ALIEN_HUNTERS_HIGHLANDER.to_owned());
+        finding.fixes = match self.installed(ALIEN_HUNTERS_HIGHLANDER) {
+            Some(copy) => {
+                finding.target_installed = true;
+                vec![Fix::TurnOn { key: copy.key.clone(), title: copy.title.clone() }]
+            }
+            None => vec![Fix::InstallCore { dlc_name: ALIEN_HUNTERS_HIGHLANDER.to_owned() }],
+        };
+        findings.push(finding);
+    }
+
+    /// The Epic build stops while loading the Highlander's packages until they are patched.
+    fn epic(&self, findings: &mut Vec<Finding>) {
+        if !self.game.needs_epic_patch() {
+            return;
+        }
+        if let Some(base) = self.on.iter().find(|found| found.is(WOTC_HIGHLANDER))
+            && !epic_patch::is_patched(&base.folder)
+        {
+            let mut finding = Finding::new(Check::EpicPatch, &[], vec![ModRef::from(*base)]);
+            finding.fixes = vec![Fix::EpicPatch];
+            findings.push(finding);
+        }
     }
 
     fn required(&self, findings: &mut Vec<Finding>) {
@@ -409,10 +458,12 @@ fn cycles(nodes: usize, edges: &[(usize, usize)]) -> Vec<Vec<usize>> {
 }
 
 /// Every finding for one game, worst first.
-pub fn run(edition: Edition, mods: &[Mod], ignored: &[String]) -> Vec<Finding> {
-    let context = Context::new(edition, mods);
+pub fn run(game: &Game, mods: &[Mod], ignored: &[String]) -> Vec<Finding> {
+    let context = Context::new(game, mods);
     let mut findings = Vec::new();
+    context.epic(&mut findings);
     context.highlander(&mut findings);
+    context.alien_hunters(&mut findings);
     context.required(&mut findings);
     context.incompatible(&mut findings);
     context.wrong_game(&mut findings);
@@ -432,6 +483,7 @@ mod tests {
     use std::fs;
 
     use super::*;
+    use crate::game::Store;
     use crate::library::WOTC_HIGHLANDER;
     use crate::library::fixtures::FakeGame;
 
@@ -456,19 +508,19 @@ mod tests {
         );
         config(&fake, "B", "XComGame.ini", "[XComGame.CHHelpers]\n+Something=1\n");
 
-        let findings = run(Edition::Wotc, &fake.scan(&["A", "B"]), &[]);
+        let findings = run(&fake.game, &fake.scan(&["A", "B"]), &[]);
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].mods.len(), 2);
         assert!(findings[0].blocking);
         assert_eq!(findings[0].fixes, [Fix::InstallCore { dlc_name: WOTC_HIGHLANDER.into() }]);
 
         let highlander = fake.add_mod(WOTC_HIGHLANDER, "Title=Highlander\r\nRequiresXPACK=true");
-        let findings = run(Edition::Wotc, &fake.scan(&["A", "B"]), &[]);
+        let findings = run(&fake.game, &fake.scan(&["A", "B"]), &[]);
         assert_eq!(
             findings[0].fixes,
             [Fix::TurnOn { key: highlander.to_string_lossy().into(), title: "Highlander".into() }]
         );
-        assert!(run(Edition::Wotc, &fake.scan(&["A", "B", WOTC_HIGHLANDER]), &[]).is_empty());
+        assert!(run(&fake.game, &fake.scan(&["A", "B", WOTC_HIGHLANDER]), &[]).is_empty());
     }
 
     #[test]
@@ -490,14 +542,14 @@ mod tests {
             "[Replacement CHModDependency]\n+IgnoreRequiredMods=\"Gone\"\n",
         );
 
-        let findings = run(Edition::Wotc, &fake.scan(&["A", WOTC_HIGHLANDER]), &[]);
+        let findings = run(&fake.game, &fake.scan(&["A", WOTC_HIGHLANDER]), &[]);
         let missing = of(&findings, Check::MissingRequired);
         assert_eq!(missing.len(), 2);
         assert!(missing[0].target_installed);
         assert!(matches!(&missing[0].fixes[0], Fix::TurnOn { title, .. } if title == "Lib"));
         assert_eq!(missing[1].fixes, [Fix::Find { name: "Gone".into() }]);
 
-        let findings = run(Edition::Wotc, &fake.scan(&["A", "Lib", "Replacement", WOTC_HIGHLANDER]), &[]);
+        let findings = run(&fake.game, &fake.scan(&["A", "Lib", "Replacement", WOTC_HIGHLANDER]), &[]);
         assert!(of(&findings, Check::MissingRequired).is_empty());
     }
 
@@ -516,13 +568,58 @@ mod tests {
         config(&fake, "A", "XComGame.ini", "[A CHModDependency]\n+IncompatibleMods=\"B\"\n");
         config(&fake, "B", "XComGame.ini", "[B CHModDependency]\n+IncompatibleMods=\"A\"\n");
 
-        let findings = run(Edition::Wotc, &fake.scan(&["A", "B", WOTC_HIGHLANDER]), &[]);
+        let findings = run(&fake.game, &fake.scan(&["A", "B", WOTC_HIGHLANDER]), &[]);
         assert_eq!(of(&findings, Check::Incompatible).len(), 1);
         let clash = of(&findings, Check::ClassClash);
         assert_eq!(clash.len(), 1);
         assert_eq!(clash[0].target.as_deref(), Some("UIArmory"));
         assert_eq!(clash[0].mods.len(), 3);
         assert!(findings[0].blocking && !findings.last().unwrap().blocking);
+    }
+
+    #[test]
+    fn the_highlander_needs_its_part_for_the_alien_hunters_the_game_has() {
+        let fake = FakeGame::new(Edition::Wotc);
+        fake.add_mod(WOTC_HIGHLANDER, "Title=Highlander\r\nRequiresXPACK=true");
+        assert!(run(&fake.game, &fake.scan(&[WOTC_HIGHLANDER]), &[]).is_empty());
+
+        fs::create_dir_all(fake.game.game_dir().join("XComGame/DLC/DLC_2")).unwrap();
+        let findings = run(&fake.game, &fake.scan(&[WOTC_HIGHLANDER]), &[]);
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].check == Check::AlienHunters && findings[0].blocking);
+        assert_eq!(findings[0].fixes, [Fix::InstallCore { dlc_name: ALIEN_HUNTERS_HIGHLANDER.into() }]);
+
+        let part = fake.add_mod(ALIEN_HUNTERS_HIGHLANDER, "Title=Part\r\nRequiresXPACK=true");
+        let findings = run(&fake.game, &fake.scan(&[WOTC_HIGHLANDER]), &[]);
+        assert_eq!(
+            findings[0].fixes,
+            [Fix::TurnOn { key: part.to_string_lossy().into(), title: "Part".into() }]
+        );
+        let both = fake.scan(&[WOTC_HIGHLANDER, ALIEN_HUNTERS_HIGHLANDER]);
+        assert!(run(&fake.game, &both, &[]).is_empty());
+        assert!(run(&fake.game, &fake.scan(&[]), &[]).is_empty());
+    }
+
+    #[test]
+    fn an_epic_copy_needs_the_highlander_patched() {
+        let fake = FakeGame::new(Edition::Wotc);
+        let epic = Game { store: Store::Epic, ..fake.game.clone() };
+        let highlander = fake.add_mod(WOTC_HIGHLANDER, "Title=Highlander\r\nRequiresXPACK=true");
+        let cooked = highlander.join(epic_patch::COOKED);
+        fs::create_dir_all(&cooked).unwrap();
+        let plain = [0xC1, 0x83, 0x2A, 0x9E, 0x4D, 0x03, 0x78, 0x00];
+        fs::write(cooked.join("Engine.upk"), plain).unwrap();
+        fs::write(cooked.join("XComGame.upk"), [0xC1, 0x83, 0x2A, 0x9E, 0, 0, 2, 0]).unwrap();
+        assert!(run(&fake.game, &fake.scan(&[WOTC_HIGHLANDER]), &[]).is_empty());
+        assert!(run(&epic, &fake.scan(&[]), &[]).is_empty());
+
+        let findings = run(&epic, &fake.scan(&[WOTC_HIGHLANDER]), &[]);
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].check == Check::EpicPatch && findings[0].blocking);
+        assert_eq!(findings[0].fixes, [Fix::EpicPatch]);
+
+        fs::write(cooked.join("XComGame.upk"), plain).unwrap();
+        assert!(run(&epic, &fake.scan(&[WOTC_HIGHLANDER]), &[]).is_empty());
     }
 
     #[test]
@@ -535,7 +632,7 @@ mod tests {
         config(&fake, "B", "XComGame.ini", "[B CHDLCRunOrder]\n+RunAfter=\"C\"\n");
         config(&fake, "C", "XComGame.ini", "[C CHDLCRunOrder]\n+RunAfter=\"A\"\n+RunBefore=\"D\"\n");
 
-        let findings = run(Edition::Wotc, &fake.scan(&["A", "B", "C", "D", WOTC_HIGHLANDER]), &[]);
+        let findings = run(&fake.game, &fake.scan(&["A", "B", "C", "D", WOTC_HIGHLANDER]), &[]);
         let cycle = of(&findings, Check::RunOrderCycle);
         assert_eq!(cycle.len(), 1);
         assert_eq!(
@@ -554,12 +651,13 @@ mod tests {
         fake.add_mod_in(&fake.game.default_mods_dir(), "Plain copy", "Plain", "Title=Plain");
 
         let mods = fake.scan(&["Wotc", "Plain"]);
-        let base = run(Edition::Base, &mods, &[]);
+        let base = run(&fake.game, &mods, &[]);
         assert_eq!(of(&base, Check::WrongGame).len(), 1);
         assert_eq!(of(&base, Check::Duplicate)[0].fixes.len(), 2);
         assert!(of(&base, Check::MissingFlag).is_empty());
 
-        let wotc = run(Edition::Wotc, &mods, &["MissingFlag".into()]);
+        let wotc = Game { edition: Edition::Wotc, ..fake.game.clone() };
+        let wotc = run(&wotc, &mods, &["MissingFlag".into()]);
         let flag = of(&wotc, Check::MissingFlag);
         assert_eq!(flag[0].mods.len(), 2);
         assert!(flag[0].ignored);

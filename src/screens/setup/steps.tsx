@@ -8,7 +8,7 @@ import {
   UsersThree,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { useApp } from "@/app/context";
 import { installsOf } from "@/app/games";
@@ -332,17 +332,19 @@ export function ModsStep({ games }: { games: Game[] }) {
 
 type Job =
   | { state: "idle" }
-  | { state: "downloading"; id: number; percent: number }
-  | { state: "installing" }
+  | { state: "downloading"; id: number; percent: number; name: string }
+  | { state: "installing"; name: string }
   | { state: "done" }
   | { state: "failed"; message: string };
 
 function HighlanderCard({
   game,
+  installed,
   needing,
   onBusy,
 }: {
   game: Game;
+  installed: boolean;
   needing: number;
   onBusy: (busy: boolean) => void;
 }) {
@@ -350,40 +352,56 @@ function HighlanderCard({
   const name = nameOf(dlcName);
   const [job, setJob] = useState<Job>({ state: "idle" });
   const jobId = job.state === "downloading" ? job.id : null;
+  const part = job.state === "downloading" ? job.name : name;
+
+  const fail = useCallback(
+    (error: unknown) => {
+      setJob({ state: "failed", message: errorText(reportOf(error)) });
+      onBusy(false);
+    },
+    [onBusy],
+  );
+
+  const download = useCallback(
+    (dlcName: string) =>
+      call("download_core_mod", { dlcName })
+        .then((id) => setJob({ state: "downloading", id, percent: 0, name: nameOf(dlcName) }))
+        .catch(fail),
+    [fail],
+  );
 
   useEffect(() => {
     if (jobId === null) return;
+    /** Installs a download, then fetches the Alien Hunters part when the game turns out to need it. */
+    const install = async (path: string, version: string) => {
+      setJob({ state: "installing", name: part });
+      const plan = await call("inspect_install", { gameId: game.id, source: path });
+      const { library } = await call("install", {
+        gameId: game.id,
+        request: {
+          token: plan.token,
+          mods: plan.mods.map((mod) => ({ dlcName: mod.dlcName, replace: true, gameId: null })),
+          turnOn: true,
+          keepArchive: true,
+          source: "gitHub",
+          version,
+        },
+      });
+      const missing = library.findings
+        .find((each) => each.check === "alienHunters")
+        ?.fixes.find((fix) => fix.kind === "installCore");
+      if (missing) return download(missing.dlcName);
+      setJob({ state: "done" });
+      onBusy(false);
+    };
     const stop = listen((event) => {
       if (event.type !== "download" || event.id !== jobId) return;
       const { state } = event;
       if (state.status === "running") {
         const percent = event.total ? Math.round((event.received / event.total) * 100) : 0;
-        setJob({ state: "downloading", id: jobId, percent });
+        setJob({ state: "downloading", id: jobId, percent, name: part });
       } else if (state.status === "done") {
-        setJob({ state: "installing" });
-        call("inspect_install", { gameId: game.id, source: state.path })
-          .then((plan) =>
-            call("install", {
-              gameId: game.id,
-              request: {
-                token: plan.token,
-                mods: plan.mods.map((mod) => ({
-                  dlcName: mod.dlcName,
-                  replace: true,
-                  gameId: null,
-                })),
-                turnOn: true,
-                keepArchive: true,
-                source: "gitHub",
-                version: state.version,
-              },
-            }),
-          )
-          .then(() => setJob({ state: "done" }))
-          .catch((error: unknown) =>
-            setJob({ state: "failed", message: errorText(reportOf(error)) }),
-          )
-          .finally(() => onBusy(false));
+        install(state.path, state.version).catch(fail);
       } else {
         setJob(
           state.status === "failed"
@@ -394,20 +412,11 @@ function HighlanderCard({
       }
     });
     return () => void stop.then((unlisten) => unlisten());
-  }, [game.id, jobId, onBusy]);
+  }, [download, fail, game.id, jobId, onBusy, part]);
 
-  const start = async () => {
+  const start = () => {
     onBusy(true);
-    try {
-      setJob({
-        state: "downloading",
-        id: await call("download_core_mod", { dlcName }),
-        percent: 0,
-      });
-    } catch (error) {
-      setJob({ state: "failed", message: errorText(reportOf(error)) });
-      onBusy(false);
-    }
+    void download(dlcName);
   };
 
   const where = `${editionName(game.edition)} on ${storeName(game.store)}`;
@@ -418,11 +427,11 @@ function HighlanderCard({
         {job.state === "downloading" || job.state === "installing" ? (
           <div className="flex grow flex-col gap-2" role="status">
             <span className="text-15 font-semibold text-fg">
-              {job.state === "installing" ? `Installing ${name}` : `Downloading ${name}`}
+              {job.state === "installing" ? `Installing ${job.name}` : `Downloading ${job.name}`}
             </span>
             {job.state === "downloading" && (
               <div className="flex items-center gap-2.5">
-                <Progress value={job.percent} label={`Downloading ${name}`} className="w-80" />
+                <Progress value={job.percent} label={`Downloading ${job.name}`} className="w-80" />
                 <span className="text-13 text-fg-muted tabular-nums">{job.percent}%</span>
               </div>
             )}
@@ -432,13 +441,13 @@ function HighlanderCard({
             <span className="text-15 font-semibold text-fg">
               {job.state === "done"
                 ? `${name} is installed and on`
-                : `${needing} of your mods need${needing === 1 ? "s" : ""} the ${name}`}
+                : installed
+                  ? `${name} is installed`
+                  : needing > 0
+                    ? `${needing} of your mods need${needing === 1 ? "s" : ""} the ${name}`
+                    : `Most mods need the ${name}`}
             </span>
-            <span className="text-13 text-fg-muted">
-              {job.state === "done"
-                ? where
-                : `${where}. It’s free and comes from its GitHub releases.`}
-            </span>
+            <span className="text-13 text-fg-muted">{where}</span>
           </div>
         )}
         {job.state === "downloading" && (
@@ -450,12 +459,14 @@ function HighlanderCard({
             Cancel
           </Button>
         )}
-        {(job.state === "idle" || job.state === "failed") && (
-          <Button icon={DownloadSimple} onClick={() => void start()}>
+        {!installed && (job.state === "idle" || job.state === "failed") && (
+          <Button icon={DownloadSimple} onClick={start}>
             Install from GitHub
           </Button>
         )}
-        {job.state === "done" && <CheckCircle size={20} className="shrink-0 text-accent" />}
+        {(installed || job.state === "done") && (
+          <CheckCircle size={20} className="shrink-0 text-accent" />
+        )}
       </div>
       {job.state === "failed" && <ErrorBlock>{job.message}</ErrorBlock>}
     </Panel>
@@ -479,24 +490,19 @@ export function HighlanderStep({
     );
   }
 
-  const missing = games.flatMap((game, index) => {
-    const finding = libraries[index]?.data?.findings.find(
-      (each) => each.check === "highlander" && !each.targetInstalled,
-    );
-    return finding ? [{ game, needing: finding.mods.length }] : [];
-  });
-
-  if (missing.length === 0) {
+  return games.map((game, index) => {
+    const library = libraries[index]?.data;
+    const highlander = highlanderOf(game.edition).toLowerCase();
     return (
-      <Panel className="flex items-center gap-2.5 px-4 py-3.5 text-14 text-fg">
-        <CheckCircle size={18} className="shrink-0 text-accent" />
-        Nothing to install. Your mods have what they need.
-      </Panel>
+      <HighlanderCard
+        key={game.id}
+        game={game}
+        installed={library?.mods.some((mod) => mod.dlcName.toLowerCase() === highlander) ?? false}
+        needing={library?.findings.find((each) => each.check === "highlander")?.mods.length ?? 0}
+        onBusy={onBusy}
+      />
     );
-  }
-  return missing.map(({ game, needing }) => (
-    <HighlanderCard key={game.id} game={game} needing={needing} onBusy={onBusy} />
-  ));
+  });
 }
 
 export const describeFound = (finder: Finder) =>

@@ -25,7 +25,7 @@ pub use self::mods::{Library, Outcome, ProfileRef};
 pub use self::play::PlayState;
 pub use self::profiles::{ProfileFile, ProfileFileMod};
 use crate::error::{Error, Result};
-use crate::game::Game;
+use crate::game::{self, Game};
 use crate::library::SizeCache;
 use crate::storage::{Change, Settings, Storage, Undo, now};
 use crate::{launch, modlist};
@@ -114,7 +114,7 @@ impl App {
         let dirs = DataDirs { root: data_dir.to_owned() };
         let storage = Storage::open(&dirs.database())?;
         let _ = fs::remove_dir_all(dirs.staging());
-        Ok(Arc::new(Self {
+        let app = Self {
             storage,
             dirs,
             emit: Box::new(emit),
@@ -125,7 +125,9 @@ impl App {
             counter: AtomicU64::new(1),
             watching: AtomicBool::new(false),
             http: OnceLock::new(),
-        }))
+        };
+        app.correct_config_dirs(&game::my_games())?;
+        Ok(Arc::new(app))
     }
 
     pub fn dirs(&self) -> &DataDirs {
@@ -214,7 +216,7 @@ pub(crate) mod testing {
     use std::sync::Arc;
 
     use super::*;
-    use crate::game::{Edition, RootKind};
+    use crate::game::{Edition, RootKind, Store};
     use crate::library::fixtures::FakeGame;
 
     pub struct Bench {
@@ -225,7 +227,18 @@ pub(crate) mod testing {
 
     impl Bench {
         pub fn new(edition: Edition) -> Self {
-            let fake = FakeGame::new(edition);
+            Self::of(FakeGame::new(edition))
+        }
+
+        /// A game installed by the Epic Games launcher.
+        pub fn epic(edition: Edition) -> Self {
+            let mut fake = FakeGame::new(edition);
+            fake.game.store = Store::Epic;
+            Self::of(fake)
+        }
+
+        fn of(fake: FakeGame) -> Self {
+            let edition = fake.game.edition;
             let app = App::open(&fake.folder.path().join("data"), |_| {}).unwrap();
             let game = app
                 .storage

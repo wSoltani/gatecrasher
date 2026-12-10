@@ -7,8 +7,9 @@ use serde::Serialize;
 
 use super::{App, Event, GameState};
 use crate::error::Result;
+use crate::game::Store;
 use crate::launch::{self, Crash, Started};
-use crate::modlist;
+use crate::{epic, modlist};
 
 const START_TIMEOUT: Duration = Duration::from_secs(180);
 const POLL: Duration = Duration::from_secs(2);
@@ -20,7 +21,21 @@ pub struct PlayState {
     pub crash: Option<Crash>,
 }
 
+/// Epic's settings file when it is the way arguments reach this store's build.
+fn epic_settings(store: Store) -> Option<std::path::PathBuf> {
+    epic::settings_file().filter(|file| store == Store::Epic && file.is_file())
+}
+
 impl App {
+    /// The launch options as a line the user has to paste into Epic. `None` when Gatecrasher
+    /// passes them itself; an Epic launcher from before the current one keeps its settings
+    /// somewhere Gatecrasher doesn't know.
+    pub fn launch_line_to_paste(&self, game_id: i64) -> Result<Option<String>> {
+        let game = self.storage.game(game_id)?;
+        let by_hand = game.store == Store::Epic && epic_settings(game.store).is_none();
+        Ok(by_hand.then(|| launch::epic_arguments(&game.launch_options)))
+    }
+
     /// Whether the game is running now. If it is, Gatecrasher waits for it to close.
     pub fn play_state(self: &Arc<Self>, game_id: i64) -> Result<PlayState> {
         let running = launch::is_running();
@@ -37,6 +52,9 @@ impl App {
             let _writing = self.exclusive()?;
             let game = self.storage.game(game_id)?;
             self.update_engine_ini(&game)?;
+            if let Some(settings) = epic_settings(game.store) {
+                epic::set_launch_arguments(&settings, &launch::epic_arguments(&game.launch_options))?;
+            }
             self.storage.set_crash(game_id, None)?;
             game
         };

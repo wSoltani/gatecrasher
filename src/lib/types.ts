@@ -68,7 +68,9 @@ export type ErrorKind =
   | "notAGameFolder"
   | "gameRunning"
   | "notFound"
-  | "invalid";
+  | "invalid"
+  | "epicPatchGame"
+  | "epicPatchHighlander";
 
 export interface ErrorReport {
   kind: ErrorKind;
@@ -119,7 +121,9 @@ export interface Mod {
 }
 
 export type Check =
+  | "epicPatch"
   | "highlander"
+  | "alienHunters"
   | "missingRequired"
   | "incompatible"
   | "wrongGame"
@@ -140,7 +144,8 @@ export type Fix =
   | { kind: "installCore"; dlcName: string }
   | { kind: "find"; name: string }
   | { kind: "keepCopy"; key: string; folder: string }
-  | { kind: "addFlag"; keys: string[] };
+  | { kind: "addFlag"; keys: string[] }
+  | { kind: "epicPatch" };
 
 export interface Finding {
   id: string;
@@ -183,6 +188,7 @@ export type Change =
   | { kind: "duplicateResolved"; kept: string }
   | { kind: "configSaved" | "configRestored"; file: string; title: string }
   | { kind: "backupRestored"; file: string }
+  | { kind: "epicPatched" }
   | { kind: "recycleEmptied"; mods: number; bytes: number };
 
 export interface Activity {
@@ -425,6 +431,7 @@ export interface Commands {
   import_profile: { args: { gameId: number; file: string; addMissing: boolean }; reply: Profile };
   play_state: { args: { gameId: number }; reply: PlayState };
   launch: { args: { gameId: number }; reply: null };
+  launch_line_to_paste: { args: { gameId: number }; reply: string | null };
   dismiss_crash: { args: { gameId: number }; reply: null };
   storage_summary: { args: void; reply: StorageSummary };
   clean_archives: { args: void; reply: StorageSummary };
