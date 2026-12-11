@@ -25,7 +25,10 @@ export function DropOverlay() {
   if (!over) return null;
 
   return (
-    <div className="fixed inset-x-0 top-(--window-bar) bottom-0 z-[70] animate-fade-in bg-scrim" role="status">
+    <div
+      className="fixed inset-x-0 top-(--window-bar) bottom-0 z-[70] animate-fade-in bg-scrim"
+      role="status"
+    >
       <div className="absolute inset-6 flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-accent">
         <FileZip size={48} className="text-accent" />
         <span className="font-display text-32 leading-9 font-bold text-fg">Drop to install</span>
