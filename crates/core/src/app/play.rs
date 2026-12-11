@@ -6,10 +6,11 @@ use std::time::{Duration, SystemTime};
 use serde::Serialize;
 
 use super::{App, Event, GameState};
+use crate::crash::{self, Crash};
 use crate::error::Result;
 use crate::game::Store;
-use crate::launch::{self, Crash, Shown, Started};
-use crate::{epic, modlist};
+use crate::launch::{self, Shown, Started};
+use crate::{epic, library, modlist};
 
 const START_TIMEOUT: Duration = Duration::from_secs(180);
 const POLL: Duration = Duration::from_secs(2);
@@ -144,7 +145,12 @@ impl App {
 
     fn record_session_end(&self, game_id: i64, started: SystemTime) -> Result<()> {
         let game = self.storage.game(game_id)?;
-        let crash = launch::crash_after(&game, started, &modlist::read_enabled(&game)?);
+        let enabled = modlist::read_enabled(&game)?;
+        let mods: Vec<_> = library::scan(&game, &enabled, &self.storage.mod_meta(game.id)?, &self.sizes)
+            .into_iter()
+            .filter(|found| found.enabled)
+            .collect();
+        let crash = crash::after(&game, started, &mods);
         let stored = crash.map(|crash| serde_json::to_string(&crash)).transpose()?;
         self.storage.set_crash(game_id, stored.as_deref())
     }
@@ -192,12 +198,13 @@ mod tests {
         bench.app.set_enabled(bench.game.id, &[bench.key("A")], true).unwrap();
         let log = bench.game.launch_log();
         fs::create_dir_all(log.parent().unwrap()).unwrap();
-        fs::write(&log, "Log: A\nCritical: appError called\n").unwrap();
+        fs::write(&log, "[0001.00] Log: A\n[0002.00] Critical: appError called: Script call stack\n")
+            .unwrap();
 
         bench.app.record_session_end(bench.game.id, SystemTime::now() - Duration::from_secs(5)).unwrap();
         let state = bench.app.play_state(bench.game.id).unwrap();
         assert!(!state.running);
-        assert_eq!(state.crash.unwrap().last_mod.as_deref(), Some("A"));
+        assert_eq!(state.crash.unwrap().culprit, None);
         assert!(bench.library().crash.is_some());
 
         bench.app.dismiss_crash(bench.game.id).unwrap();

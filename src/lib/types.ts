@@ -188,7 +188,9 @@ export interface Finding {
 }
 
 export interface Crash {
-  lastMod: string | null;
+  error: string | null;
+  culprit: string | null;
+  cause: "steamTextures" | null;
   log: string;
 }
 

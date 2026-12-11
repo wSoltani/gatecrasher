@@ -6,10 +6,11 @@ use serde::Serialize;
 
 use super::App;
 use crate::checks::{self, Finding, Fix};
+use crate::crash::Crash;
 use crate::error::{Error, Result};
 use crate::game::{Game, RootKind};
 use crate::install::{free_path, move_folder};
-use crate::launch::{self, Crash};
+use crate::launch;
 use crate::library::{self, Mod};
 use crate::modinfo::{self, ModInfo};
 use crate::modlist;
