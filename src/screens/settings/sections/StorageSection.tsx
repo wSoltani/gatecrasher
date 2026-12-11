@@ -102,7 +102,9 @@ export function StorageSection() {
           <div className="flex flex-col border-t border-line">
             {recycled.map((item) => (
               <div key={item.id} className="flex min-h-11 items-center gap-3 border-b border-line">
-                <span className="min-w-0 grow truncate text-14 text-fg">{item.title}</span>
+                <span className="min-w-0 grow truncate text-14 text-fg" title={item.title}>
+                  {item.title}
+                </span>
                 <span className="text-13 text-fg-muted tabular-nums">{bytes(item.size)}</span>
                 <span className="w-[110px] text-right text-13 text-fg-muted">
                   {day(item.removedAt)}

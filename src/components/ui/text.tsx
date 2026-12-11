@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
+import { wordJoins } from "@/lib/format";
 
 export function PageTitle({
   children,
@@ -97,4 +98,14 @@ export function KeyValues({
       ))}
     </dl>
   );
+}
+
+/** A name that may wrap where its words join, for names written without spaces. */
+export function Breakable({ name }: { name: string }) {
+  return wordJoins(name).map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
 }

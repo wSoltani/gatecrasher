@@ -24,13 +24,17 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 function ModLink({ mod, name }: { mod: Mod | null; name: string }) {
   if (!mod) {
     return (
-      <span className="min-w-0 grow truncate text-14 font-medium text-fg" data-selectable>
+      <span
+        className="min-w-0 grow truncate text-14 font-medium text-fg"
+        title={name}
+        data-selectable
+      >
         {name}
       </span>
     );
   }
   return (
-    <span className="min-w-0 grow truncate">
+    <span className="min-w-0 grow truncate" title={name}>
       <Button
         variant="link"
         size="sm"

@@ -1,4 +1,4 @@
-import { bytes, date, day, fileName, installLabel, list, plural, time } from "./format";
+import { bytes, date, day, fileName, installLabel, list, plural, time, wordJoins } from "./format";
 
 const at = (year: number, month: number, dayOfMonth: number, hour = 12, minute = 0) =>
   new Date(year, month - 1, dayOfMonth, hour, minute).getTime() / 1000;
@@ -64,5 +64,22 @@ describe("words", () => {
     expect(installLabel({ store: "epic", root: "C:\\Games\\XCOM2" })).toBe(
       "Epic – C:\\Games\\XCOM2",
     );
+  });
+});
+
+describe("wordJoins", () => {
+  it("splits squashed names where their words join", () => {
+    expect(wordJoins("X2WOTCCommunityPromotionScreen")).toEqual([
+      "X2",
+      "WOTC",
+      "Community",
+      "Promotion",
+      "Screen",
+    ]);
+    expect(wordJoins("WOTC_ExtendedInfo")).toEqual(["WOTC_", "Extended", "Info"]);
+  });
+
+  it("leaves ordinary names whole", () => {
+    expect(wordJoins("Covert Infiltration")).toEqual(["Covert Infiltration"]);
   });
 });

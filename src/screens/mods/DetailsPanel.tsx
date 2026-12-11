@@ -2,6 +2,7 @@ import { useGame } from "@/app/context";
 import { useLibraryActions } from "@/app/library";
 import { Switch } from "@/components/ui/switch";
 import { type TabItem, TabPanel, Tabs } from "@/components/ui/tabs";
+import { Breakable } from "@/components/ui/text";
 import { ConfigEditor } from "@/features/config/ConfigEditor";
 import { guarded } from "@/features/config/guard";
 import { bytes, shortDate, sourceName } from "@/lib/format";
@@ -64,10 +65,10 @@ export function DetailsPanel({ mod, library, tab, onTabChange, paused }: Details
         <div className="absolute right-4 bottom-3.5 left-5 flex items-end gap-3">
           <div className="flex min-w-0 grow flex-col gap-1">
             <h2
-              className="m-0 line-clamp-2 font-display text-26 leading-7 font-bold text-on-art"
+              className="m-0 line-clamp-4 font-display text-26 leading-7 font-bold wrap-break-word text-on-art"
               data-selectable
             >
-              {mod.title}
+              <Breakable name={mod.title} />
             </h2>
             <span className="text-13 leading-[18px] text-on-art-2">
               {failed ? "Couldn’t read this mod’s folder" : summary}

@@ -80,7 +80,9 @@ function PlannedRow({
       <div className="flex items-center gap-3">
         <ModArt width={64} height={38} />
         <div className="flex min-w-0 grow flex-col gap-[3px]">
-          <span className="truncate text-14 font-medium text-fg">{mod.title}</span>
+          <span className="truncate text-14 font-medium text-fg" title={mod.title}>
+            {mod.title}
+          </span>
           <span className="flex items-center gap-2 text-12 text-fg-faint">
             <Mono className="truncate text-fg-faint">{mod.dlcName}</Mono>
             <Dot />

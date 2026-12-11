@@ -97,6 +97,7 @@ export const ModRow = memo(function ModRow({
             "truncate text-14 leading-[18px] font-medium",
             mod.enabled ? "text-fg" : "text-fg-muted",
           )}
+          title={mod.title}
         >
           {mod.title}
         </span>
