@@ -63,7 +63,7 @@ interface MenuItemProps extends Omit<ComponentProps<typeof BaseMenu.Item>, "clas
 }
 
 export const menuItem =
-  "text-14 text-fg data-[highlighted]:bg-hover flex min-h-8 w-full items-center gap-2.5 rounded-sm border-0 bg-transparent px-2.5 text-left leading-none outline-none data-[disabled]:opacity-50";
+  "text-14 text-fg data-[highlighted]:bg-menu-hover flex min-h-8 w-full items-center gap-2.5 rounded-sm border-0 bg-transparent px-2.5 text-left leading-none outline-none data-[disabled]:opacity-50";
 
 export function MenuItem({
   icon: Glyph,
