@@ -140,7 +140,11 @@ function CardShell({
       <div className="flex items-center gap-3.5">
         <ModArt src={image} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="truncate text-14 leading-[18px] font-medium text-fg" data-selectable>
+          <span
+            className="truncate text-14 leading-[18px] font-medium text-fg"
+            title={title}
+            data-selectable
+          >
             {title}
           </span>
           <span className="flex items-center gap-2 text-12 leading-4 text-fg-faint">
@@ -371,7 +375,9 @@ function WaitingRow({ item }: { item: Waiting }) {
     <div className="flex flex-col gap-2 border-b border-line py-2.5 last:border-b-0">
       <div className="flex items-center gap-2">
         <div className="flex min-w-0 grow flex-col gap-0.5">
-          <span className="truncate text-14 font-medium text-fg">{item.name}</span>
+          <span className="truncate text-14 font-medium text-fg" title={item.name}>
+            {item.name}
+          </span>
           <Mono className="text-fg-faint">{item.workshopId}</Mono>
         </div>
         <Button variant="ghost" size="sm" onClick={() => void forget()}>
@@ -544,7 +550,9 @@ function SteamCopy() {
               >
                 <ModArt src={mod.image && imageUrl(mod.image)} />
                 <div className="flex min-w-0 grow flex-col gap-1">
-                  <span className="truncate text-14 font-medium text-fg">{mod.title}</span>
+                  <span className="truncate text-14 font-medium text-fg" title={mod.title}>
+                    {mod.title}
+                  </span>
                   <Mono className="text-fg-faint">{mod.workshopId ?? mod.dlcName}</Mono>
                 </div>
                 <Tag tone={mod.enabled ? "accent" : "neutral"}>{mod.enabled ? "On" : "Off"}</Tag>

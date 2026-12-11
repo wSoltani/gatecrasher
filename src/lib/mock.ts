@@ -74,6 +74,28 @@ interface Seed {
 
 const SEEDS: Seed[] = [
   {
+    title: "X2WOTCCommunityPromotionScreen",
+    dlcName: "X2WOTCCommunityPromotionScreen",
+    source: "workshop",
+    on: true,
+    size: 0.9e6,
+    daysAgo: 1,
+    category: "UI",
+    workshopId: 1124609091,
+    description:
+      "Community Promotion Screen is an expanded and improved version of the New Promotion Screen.",
+  },
+  {
+    title:
+      "[WOTC] Extended Information! Tactical HUD Icons, Enemy Stats and Shot Breakdown Overhaul",
+    dlcName: "WOTC_ExtendedInformationTacticalHUDOverhaul",
+    source: "nexus",
+    on: true,
+    size: 3.2e6,
+    daysAgo: 2,
+    category: "UI",
+  },
+  {
     title: "Community Highlander",
     dlcName: "X2WOTCCommunityHighlander",
     source: "workshop",

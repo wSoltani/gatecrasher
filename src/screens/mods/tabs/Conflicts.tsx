@@ -55,7 +55,10 @@ export function Conflicts({ mod, mods, paused }: { mod: Mod; mods: Mod[]; paused
               </span>
               {clash.others.map((other) => (
                 <div key={other.key} className="flex min-h-8 items-center gap-2">
-                  <span className="min-w-0 grow truncate text-14 font-medium text-fg">
+                  <span
+                    className="min-w-0 grow truncate text-14 font-medium text-fg"
+                    title={other.title}
+                  >
                     {other.title}
                   </span>
                   {other.enabled ? turnOff(other) : <span className="text-13 text-fg-2">Off</span>}
