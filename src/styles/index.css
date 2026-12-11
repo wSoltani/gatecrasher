@@ -11,6 +11,7 @@
 
 :root {
   color-scheme: dark;
+  --window-bar: 37px;
   --canvas: #0b0c0e;
   --sidebar: #0e0f12;
   --surface: #14161a;
