@@ -168,7 +168,7 @@ export function Select<T extends string>({
               <BaseSelect.Item
                 key={option.value}
                 value={option.value}
-                className="flex min-h-8 items-center gap-2.5 rounded-sm px-2.5 text-14 leading-none text-fg outline-none data-[highlighted]:bg-hover"
+                className="flex min-h-8 items-center gap-2.5 rounded-sm px-2.5 text-14 leading-none text-fg outline-none data-[highlighted]:bg-menu-hover"
               >
                 <BaseSelect.ItemText className="grow">{option.label}</BaseSelect.ItemText>
                 <BaseSelect.ItemIndicator className="flex text-fg-muted">

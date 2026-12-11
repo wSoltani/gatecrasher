@@ -18,6 +18,7 @@
   --field: #111316;
   --raised: #1b1e22;
   --hover: #16181c;
+  --menu-hover: #262a30;
   --selected: #1b1e22;
   --skeleton: #1a1c20;
   --tag: #1f2226;
@@ -57,6 +58,7 @@
   --field: #ffffff;
   --raised: #e4e7ea;
   --hover: #eceef0;
+  --menu-hover: #e1e5e9;
   --selected: #e8ebee;
   --skeleton: #e4e7ea;
   --tag: #dadee3;
@@ -93,6 +95,7 @@
   --color-field: var(--field);
   --color-raised: var(--raised);
   --color-hover: var(--hover);
+  --color-menu-hover: var(--menu-hover);
   --color-selected: var(--selected);
   --color-skeleton: var(--skeleton);
   --color-tag: var(--tag);
