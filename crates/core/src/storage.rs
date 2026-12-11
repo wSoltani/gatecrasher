@@ -192,6 +192,8 @@ pub struct ModMeta {
     pub version: Option<String>,
     pub installed_at: Option<i64>,
     pub tags: Vec<String>,
+    /// The user's own text in place of the description in the mod's .XComMod file.
+    pub description: Option<String>,
     pub broken: bool,
     /// What the mod's Workshop page says it needs; `None` until the page has been read.
     pub needs: Option<Vec<Needed>>,

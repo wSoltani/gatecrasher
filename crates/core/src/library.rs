@@ -78,6 +78,7 @@ pub struct Mod {
     pub category: Option<String>,
     pub tags: Vec<String>,
     pub user_tags: Vec<String>,
+    pub user_description: Option<String>,
     pub folder: PathBuf,
     pub source: Source,
     pub workshop_id: Option<u64>,
@@ -217,6 +218,7 @@ fn read(
         category: info.category,
         tags: info.tags,
         user_tags: known.tags,
+        user_description: known.description,
         requires_xpack: info.requires_xpack,
         broken: known.broken,
         needs: known.needs,
@@ -458,12 +460,18 @@ mod tests {
         fake.game.mod_roots.push(ModRoot { path: workshop, kind: RootKind::Workshop });
         let meta = HashMap::from([(
             "fromnexus".to_owned(),
-            ModMeta { source: Some(Source::Nexus), tags: vec!["fav".into()], ..ModMeta::default() },
+            ModMeta {
+                source: Some(Source::Nexus),
+                tags: vec!["fav".into()],
+                description: Some("Mine".into()),
+                ..ModMeta::default()
+            },
         )]);
 
         let mods = scan(&fake.game, &[], &meta, &SizeCache::default());
         assert_eq!(mods[0].source, Source::Nexus);
         assert_eq!(mods[0].user_tags, ["fav"]);
+        assert_eq!(mods[0].user_description.as_deref(), Some("Mine"));
         assert_eq!(mods[1].source, Source::Steam);
         assert!(!mods[1].removable());
     }

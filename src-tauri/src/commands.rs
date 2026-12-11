@@ -224,6 +224,16 @@ async fn set_mod_tags(core: Core<'_>, game_id: i64, dlc_name: String, tags: Vec<
 }
 
 #[tauri::command]
+async fn set_mod_description(
+    core: Core<'_>,
+    game_id: i64,
+    dlc_name: String,
+    description: Option<String>,
+) -> Reply<()> {
+    run(&core, move |core| core.set_description(game_id, &dlc_name, description)).await
+}
+
+#[tauri::command]
 async fn set_mod_broken(core: Core<'_>, game_id: i64, dlc_name: String, broken: bool) -> Reply<()> {
     run(&core, move |core| core.set_broken(game_id, &dlc_name, broken)).await
 }
@@ -528,6 +538,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         apply_fix,
         ignore_finding,
         set_mod_tags,
+        set_mod_description,
         set_mod_broken,
         undo,
         activity,

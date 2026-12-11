@@ -284,6 +284,12 @@ impl App {
         self.storage.update_mod_meta(game_id, dlc_name, |meta| meta.tags = tags)
     }
 
+    /// Keeps the user's own description; `None` or blank text goes back to the mod's.
+    pub fn set_description(&self, game_id: i64, dlc_name: &str, description: Option<String>) -> Result<()> {
+        let description = description.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty());
+        self.storage.update_mod_meta(game_id, dlc_name, |meta| meta.description = description)
+    }
+
     pub fn set_broken(&self, game_id: i64, dlc_name: &str, broken: bool) -> Result<()> {
         self.storage.update_mod_meta(game_id, dlc_name, |meta| meta.broken = broken)
     }
@@ -341,6 +347,21 @@ mod tests {
     use crate::app::testing::Bench;
     use crate::checks::Check;
     use crate::game::Edition;
+
+    #[test]
+    fn an_own_description_outlives_a_mod_update_and_blank_text_drops_it() {
+        let bench = Bench::new(Edition::Wotc);
+        bench.fake.add_mod("A", "Description=placeholder");
+        bench.app.set_description(bench.game.id, "A", Some("  Mine  ".into())).unwrap();
+        bench.fake.add_mod("A", "Description=Updated by its author");
+
+        let found = &bench.library().mods[0];
+        assert_eq!(found.description, "Updated by its author");
+        assert_eq!(found.user_description.as_deref(), Some("Mine"));
+
+        bench.app.set_description(bench.game.id, "A", Some(" ".into())).unwrap();
+        assert_eq!(bench.library().mods[0].user_description, None);
+    }
 
     #[test]
     fn switching_a_mod_writes_the_ini_backs_it_up_and_can_be_undone() {

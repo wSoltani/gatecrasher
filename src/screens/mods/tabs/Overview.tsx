@@ -100,6 +100,78 @@ function Tags({ mod }: { mod: Mod }) {
   );
 }
 
+function Description({ mod }: { mod: Mod }) {
+  const game = useGame();
+  const patch = useModPatch(mod);
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = mod.userDescription ?? mod.description;
+
+  const save = async (text: string | null) => {
+    setDraft(null);
+    const mine = text?.trim() || null;
+    const description = mine === mod.description.trim() ? null : mine;
+    if (description === mod.userDescription) return;
+    try {
+      await call("set_mod_description", { gameId: game.id, dlcName: mod.dlcName, description });
+      patch({ userDescription: description });
+    } catch (error) {
+      showError(error);
+    }
+  };
+
+  if (draft !== null) {
+    return (
+      <textarea
+        autoFocus
+        aria-label="Description"
+        placeholder="Your description of this mod"
+        rows={6}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onFocus={(event) => event.target.select()}
+        onBlur={() => void save(draft)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) void save(draft);
+          if (event.key === "Escape") setDraft(null);
+        }}
+        className="w-full resize-none rounded-md border border-line-2 bg-field px-2 py-1.5 text-14 leading-5 text-fg outline-offset-0 placeholder:text-fg-faint"
+      />
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-start gap-2">
+        <Text
+          tone={shown ? "secondary" : "faint"}
+          className="line-clamp-6 min-w-0 flex-1 whitespace-pre-line"
+        >
+          {shown || "No description"}
+        </Text>
+        <IconButton
+          icon={PencilSimple}
+          label="Edit description"
+          size={24}
+          iconSize={14}
+          className="-mt-0.5"
+          onClick={() => setDraft(shown)}
+        />
+      </div>
+      {mod.userDescription !== null && (
+        <Button
+          variant="link"
+          size="sm"
+          icon={ArrowCounterClockwise}
+          className="-ml-1.5 self-start"
+          onClick={() => void save(null)}
+        >
+          Use the mod’s description
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function Overview({ mod, paused }: { mod: Mod; paused: boolean }) {
   const game = useGame();
   const patch = useModPatch(mod);
@@ -126,9 +198,7 @@ export function Overview({ mod, paused }: { mod: Mod; paused: boolean }) {
 
   return (
     <>
-      {mod.description && (
-        <Text className="line-clamp-6 whitespace-pre-line">{mod.description}</Text>
-      )}
+      <Description mod={mod} />
       <KeyValues rows={rows} />
       <div className="flex flex-wrap gap-2">
         {mod.workshopId !== null && (

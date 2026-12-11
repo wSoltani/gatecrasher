@@ -13,6 +13,7 @@ function mod(dlcName: string, patch: Partial<Mod> = {}): Mod {
     category: null,
     tags: [],
     userTags: [],
+    userDescription: null,
     folder: `C:\\Mods\\${dlcName}`,
     source: "workshop",
     workshopId: null,

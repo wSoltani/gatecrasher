@@ -246,6 +246,7 @@ function seedMod(seed: Seed, index: number): Mod {
     category: seed.category ?? null,
     tags: [],
     userTags: seed.tags ?? [],
+    userDescription: null,
     folder,
     source: seed.source,
     workshopId: seed.workshopId ?? null,
@@ -987,6 +988,12 @@ const handlers: Handlers = {
     modsOf(gameId)
       .filter((mod) => mod.dlcName === dlcName)
       .forEach((mod) => (mod.userTags = tags));
+    return null;
+  },
+  set_mod_description: ({ gameId, dlcName, description }) => {
+    modsOf(gameId)
+      .filter((mod) => mod.dlcName === dlcName)
+      .forEach((mod) => (mod.userDescription = description?.trim() || null));
     return null;
   },
   set_mod_broken: ({ gameId, dlcName, broken }) => {
