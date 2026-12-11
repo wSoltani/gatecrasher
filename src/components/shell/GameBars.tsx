@@ -1,4 +1,5 @@
-import { FileText, GameController, WarningCircle } from "@phosphor-icons/react";
+import { FileText, GameController, ListChecks, WarningCircle } from "@phosphor-icons/react";
+import { useNavigate } from "react-router";
 
 import { useGame } from "@/app/context";
 import { showError, useLibrary, useLibraryActions } from "@/app/library";
@@ -13,6 +14,7 @@ export function GameBars() {
   const { data: library } = useLibrary();
   const actions = useLibraryActions();
   const running = useUi((state) => state.play === "running");
+  const navigate = useNavigate();
 
   if (running) {
     return (
@@ -24,9 +26,9 @@ export function GameBars() {
   if (!library || !crash) return null;
 
   const culprit = library.mods.find(
-    (mod) => mod.enabled && mod.dlcName.toLowerCase() === crash.lastMod?.toLowerCase(),
+    (mod) => mod.enabled && mod.dlcName.toLowerCase() === crash.culprit?.toLowerCase(),
   );
-  const culpritName = crash.lastMod ? nameOf(crash.lastMod, library.mods) : null;
+  const culpritName = crash.culprit ? nameOf(crash.culprit, library.mods) : null;
 
   const dismiss = async () => {
     try {
@@ -43,6 +45,18 @@ export function GameBars() {
       tone="danger"
       actions={
         <>
+          {!culpritName && crash.cause === "steamTextures" && (
+            <Button
+              size="sm"
+              icon={ListChecks}
+              onClick={() => {
+                void navigate("/checks");
+                void dismiss();
+              }}
+            >
+              Open Checks
+            </Button>
+          )}
           {culprit && (
             <Button
               size="sm"
@@ -68,12 +82,19 @@ export function GameBars() {
         </>
       }
     >
-      XCOM 2 closed with an error.
-      {culpritName && (
+      {culpritName ? (
         <>
-          {" "}
-          Last mod loaded: <strong className="font-semibold">{culpritName}</strong>.
+          XCOM 2 closed with an error from <strong className="font-semibold">{culpritName}</strong>.
         </>
+      ) : crash.cause === "steamTextures" ? (
+        "XCOM 2 closed while reading the game’s textures. On Epic, a mod built for the Steam version can cause this."
+      ) : (
+        "XCOM 2 closed with an error. The log doesn’t say which mod caused it."
+      )}
+      {crash.error && (
+        <span className="block truncate font-mono text-12 text-fg-muted" title={crash.error}>
+          {crash.error}
+        </span>
       )}
     </Bar>
   );

@@ -675,7 +675,10 @@ function library(gameId: number): Library {
     running: state.running,
     crash: state.crashed
       ? {
-          lastMod: "CovertInfiltration",
+          error:
+            "I/O failure operating on '..\\..\\XComGame\\CookedPCConsole\\CharTextures-a_XPACK_.tfc'",
+          culprit: null,
+          cause: "steamTextures",
           log: "C:\\Users\\Commander\\Documents\\My Games\\XCOM2 War of the Chosen\\XComGame\\Logs\\Launch.log",
         }
       : null,

@@ -1,6 +1,7 @@
 pub mod app;
 pub mod archive;
 pub mod checks;
+pub mod crash;
 pub mod detect;
 pub mod epic;
 pub mod epic_patch;

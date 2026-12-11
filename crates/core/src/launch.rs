@@ -1,16 +1,11 @@
 //! Starts the game, notices when it is running, and reads what the last session left behind.
 
-use std::fs;
-use std::path::PathBuf;
 use std::process::Command;
-use std::time::SystemTime;
 
-use serde::{Deserialize, Serialize};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 
 use crate::error::{Error, Result};
 use crate::game::{EPIC_APP_NAME, EXE_NAME, Game, LaunchMethod, LaunchOptions, STEAM_APP_ID, Store};
-use crate::text;
 
 /// The game's own launcher runs as `ModLauncher.exe` or `ModLauncherWPF.exe`.
 const GAME_LAUNCHER_PREFIX: &str = "modlauncher";
@@ -123,35 +118,6 @@ pub fn start(game: &Game) -> Result<Started> {
     Ok(Started::Process)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Crash {
-    /// DLC name of the last enabled mod the log mentions.
-    pub last_mod: Option<String>,
-    pub log: PathBuf,
-}
-
-const CRASH_MARKERS: [&str; 4] = ["critical error", "apperror called", "fatal error", "assertion failed"];
-
-/// Reads `Launch.log` after a session and reports a crash when the log says so.
-pub fn crash_after(game: &Game, started: SystemTime, enabled: &[String]) -> Option<Crash> {
-    let log = game.launch_log();
-    let written = fs::metadata(&log).and_then(|meta| meta.modified()).ok()?;
-    if written < started {
-        return None;
-    }
-    let contents = text::read(&log).ok()?.text.to_lowercase();
-    if !CRASH_MARKERS.iter().any(|marker| contents.contains(marker)) {
-        return None;
-    }
-    let last_mod = enabled
-        .iter()
-        .filter_map(|name| contents.rfind(&name.to_lowercase()).map(|position| (position, name)))
-        .max_by_key(|(position, _)| *position)
-        .map(|(_, name)| name.clone());
-    Some(Crash { last_mod, log })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,27 +143,6 @@ mod tests {
         fake.game.launch_method = LaunchMethod::Store;
         assert!(
             matches!(start(&fake.game), Ok(Started::Link(link)) if link.starts_with("com.epicgames.launcher://"))
-        );
-    }
-
-    #[test]
-    fn names_the_last_mod_in_a_crashed_log() {
-        let fake = FakeGame::new(Edition::Wotc);
-        let started = SystemTime::now() - std::time::Duration::from_secs(5);
-        let log = fake.game.launch_log();
-        fs::create_dir_all(log.parent().unwrap()).unwrap();
-        let enabled = ["First".to_owned(), "Second".to_owned(), "Unseen".to_owned()];
-
-        fs::write(&log, "Log: loading first\nLog: loading SECOND\nExit: Exiting.\n").unwrap();
-        assert_eq!(crash_after(&fake.game, started, &enabled), None);
-
-        fs::write(&log, "Log: loading Second\nLog: loading First\nCritical: appError called: boom\n")
-            .unwrap();
-        let crash = crash_after(&fake.game, started, &enabled).unwrap();
-        assert_eq!(crash.last_mod.as_deref(), Some("First"));
-        assert_eq!(
-            crash_after(&fake.game, SystemTime::now() + std::time::Duration::from_secs(60), &enabled),
-            None
         );
     }
 }
