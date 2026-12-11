@@ -3,6 +3,22 @@
 The release workflow publishes the notes under a version's heading, and the app shows them
 before it updates.
 
+## 1.0.0-beta.8
+
+Mods:
+
+- Long mod names show in full in the details panel. Names written without spaces, like X2WOTCCommunityPromotionScreen, wrap where their words join.
+- Mod names cut short in lists show the whole name when you point at them.
+- You can write your own description for a mod with the pencil beside it. Gatecrasher keeps your text, so a mod update doesn't wipe it, and "Use the mod's description" brings the original back.
+
+Crashes:
+
+- The crash bar names a mod only when the crash lines point at it. It used to blame the Community Highlander for crashes it had nothing to do with.
+
+Window:
+
+- The drop area for zips starts below the window bar.
+
 ## 1.0.0-beta.7
 
 Look:
