@@ -56,7 +56,7 @@ export function WindowBar() {
   const appWindow = () => getCurrentWindow();
 
   return (
-    <header className="relative z-[80] flex h-[37px] shrink-0 border-b border-line bg-sidebar">
+    <header className="relative z-[80] flex h-(--window-bar) shrink-0 border-b border-line bg-sidebar">
       <div data-tauri-drag-region className="flex min-w-0 grow items-center gap-2 pl-[22px]">
         <span className="pointer-events-none flex items-center gap-2">
           <Mark size={20} />
