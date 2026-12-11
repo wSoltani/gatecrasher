@@ -118,6 +118,8 @@ export interface Mod {
   category: string | null;
   tags: string[];
   userTags: string[];
+  /** The user's own text in place of `description`. */
+  userDescription: string | null;
   folder: string;
   source: Source;
   workshopId: number | null;
@@ -452,6 +454,10 @@ export interface Commands {
   apply_fix: { args: { gameId: number; fix: Fix }; reply: Outcome };
   ignore_finding: { args: { gameId: number; finding: string; ignored: boolean }; reply: Library };
   set_mod_tags: { args: { gameId: number; dlcName: string; tags: string[] }; reply: null };
+  set_mod_description: {
+    args: { gameId: number; dlcName: string; description: string | null };
+    reply: null;
+  };
   set_mod_broken: { args: { gameId: number; dlcName: string; broken: boolean }; reply: null };
   undo: { args: { activityId: number }; reply: Library | null };
   activity: { args: { before: number | null; limit: number }; reply: Activity[] };
