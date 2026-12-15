@@ -2,12 +2,19 @@ import { ArrowSquareOut, DownloadSimple, MagnifyingGlass } from "@phosphor-icons
 import { useState } from "react";
 import { useNavigate } from "react-router";
 
+import { useGame } from "@/app/context";
 import { useLibrary, useLibraryActions, showError } from "@/app/library";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { fixDone, fixLabel, nameOf } from "@/lib/copy";
 import { call } from "@/lib/ipc";
-import { KNOWN_WORKSHOP_IDS, nexusSearchUrl, openUrl, openWorkshopSearch } from "@/lib/links";
+import {
+  KNOWN_WORKSHOP_IDS,
+  nexusSearchUrl,
+  openUrl,
+  openWorkshopPage,
+  openWorkshopSearch,
+} from "@/lib/links";
 import type { Finding, Fix } from "@/lib/types";
 import { useWorkshop } from "@/screens/get/workshop";
 
@@ -46,7 +53,16 @@ export function FixButtons({ finding, onLeave }: { finding: Finding; onLeave?: (
   const { data: library } = useLibrary();
   const actions = useLibraryActions();
   const navigate = useNavigate();
+  const steam = useGame().store === "steam";
   const mods = library?.mods ?? [];
+
+  /** Steam copies subscribe on the Workshop page; other copies look the item up on GGNetwork. */
+  const findOnWorkshop = (workshopId: number) => {
+    if (steam) return void openWorkshopPage(workshopId, true).catch(showError);
+    onLeave?.();
+    void useWorkshop.getState().lookUp(String(workshopId));
+    void navigate("/get/workshop");
+  };
 
   return finding.fixes.map((fix) => {
     switch (fix.kind) {
@@ -67,15 +83,12 @@ export function FixButtons({ finding, onLeave }: { finding: Finding; onLeave?: (
         );
       case "find": {
         const known = KNOWN_WORKSHOP_IDS[fix.name.toLowerCase()];
-        const findOnWorkshop = () => {
-          if (known === undefined)
-            return void openWorkshopSearch(nameOf(fix.name)).catch(showError);
-          onLeave?.();
-          void useWorkshop.getState().lookUp(String(known));
-          void navigate("/get/workshop");
-        };
+        const find = () =>
+          known === undefined
+            ? void openWorkshopSearch(nameOf(fix.name), steam).catch(showError)
+            : findOnWorkshop(known);
         return [
-          <Button key="workshop" size="sm" icon={MagnifyingGlass} onClick={findOnWorkshop}>
+          <Button key="workshop" size="sm" icon={MagnifyingGlass} onClick={find}>
             Find on Workshop
           </Button>,
           <Button
@@ -94,11 +107,7 @@ export function FixButtons({ finding, onLeave }: { finding: Finding; onLeave?: (
             key={fix.workshopId}
             size="sm"
             icon={MagnifyingGlass}
-            onClick={() => {
-              onLeave?.();
-              void useWorkshop.getState().lookUp(String(fix.workshopId));
-              void navigate("/get/workshop");
-            }}
+            onClick={() => findOnWorkshop(fix.workshopId)}
           >
             Find on Workshop
           </Button>

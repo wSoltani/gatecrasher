@@ -516,7 +516,10 @@ export interface Commands {
   open_path: { args: { path: string }; reply: null };
   reveal_path: { args: { path: string }; reply: null };
   open_url: { args: { url: string }; reply: null };
-  workshop_links: { args: { workshopId: number | null; search: string | null }; reply: string[] };
+  open_workshop: {
+    args: { link: string | null; search: string | null; inSteam: boolean };
+    reply: null;
+  };
   check_update: { args: { channel: Channel }; reply: UpdateInfo | null };
   install_update: { args: void; reply: null };
 }

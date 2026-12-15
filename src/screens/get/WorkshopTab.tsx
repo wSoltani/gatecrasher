@@ -13,18 +13,18 @@ import {
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 
 import { useGame } from "@/app/context";
-import { showError, useLibrary } from "@/app/library";
+import { showError, useLibrary, useLibraryActions } from "@/app/library";
 import { Count, Dot, Tag } from "@/components/ui/badges";
 import { Button } from "@/components/ui/button";
-import { TextArea } from "@/components/ui/field";
+import { TextArea, TextField } from "@/components/ui/field";
 import { DropArea, EmptyState, ModArt, Panel, Spinner } from "@/components/ui/surfaces";
 import { Mono, SectionTitle, Text } from "@/components/ui/text";
 import { toast } from "@/components/ui/toast";
 import { pickArchive } from "@/features/install/pick";
 import { cn } from "@/lib/cn";
-import { WORKSHOP_PROBLEMS } from "@/lib/copy";
-import { call, imageUrl } from "@/lib/ipc";
-import { openUrl, skymodsSearchUrl } from "@/lib/links";
+import { errorText, WORKSHOP_PROBLEMS } from "@/lib/copy";
+import { call, imageUrl, reportOf } from "@/lib/ipc";
+import { openUrl, openWorkshopBrowse, openWorkshopItem, skymodsSearchUrl } from "@/lib/links";
 import type { Lookup, Waiting, WorkshopItem, WorkshopProblem } from "@/lib/types";
 
 import { type Card, useWorkshop, waitingKey } from "./workshop";
@@ -313,7 +313,7 @@ function ResultCard({ card }: { card: Card }) {
         status={
           <>
             <Spinner className="mt-px text-fg-muted" />
-            <span>Preparing on GGNetwork{place}. This card updates by itself.</span>
+            <span>Preparing on GGNetwork{place}.</span>
           </>
         }
       />
@@ -518,24 +518,82 @@ function Lookups() {
   );
 }
 
+function SteamPageForm() {
+  const [link, setLink] = useState("");
+  const [error, setError] = useState<string | undefined>();
+
+  return (
+    <Panel>
+      <form
+        className="flex flex-col gap-2.5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setError(undefined);
+          openWorkshopItem(link.trim(), true).catch((failure: unknown) => {
+            const report = reportOf(failure);
+            if (report.kind === "badLink") setError(errorText(report));
+            else showError(failure);
+          });
+        }}
+      >
+        <TextField
+          label="Workshop link or ID"
+          placeholder="steamcommunity.com/sharedfiles/filedetails/?id=1134256495"
+          spellCheck={false}
+          value={link}
+          error={error}
+          onChange={(event) => setLink(event.target.value)}
+        />
+        <div>
+          <Button type="submit" size="sm" icon={ArrowSquareOut} disabled={!link.trim()}>
+            Open in Steam
+          </Button>
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
 function SteamCopy() {
   const { data: library } = useLibrary();
+  const { rescan } = useLibraryActions();
   const subscribed = library?.mods.filter((mod) => mod.source === "steam") ?? [];
+
+  useEffect(() => {
+    const onFocus = () => void rescan();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [rescan]);
 
   return (
     <div className="flex min-h-0 grow flex-col gap-4">
-      <Panel className="flex shrink-0 items-start gap-3">
-        <Info size={18} className="mt-px shrink-0 text-accent" />
-        <div className="flex flex-col gap-1.5">
-          <span className="text-14 font-semibold text-fg">
-            This is a Steam copy, so Steam installs Workshop mods for you
-          </span>
-          <Text tone="muted" className="text-13">
-            Subscribe to a mod on its Workshop page and Steam downloads it. Gatecrasher finds it on
-            the next rescan.
-          </Text>
-        </div>
-      </Panel>
+      <div className="grid shrink-0 grid-cols-2 gap-4">
+        <SteamPageForm />
+        <Panel className="flex items-start gap-3">
+          <Info size={18} className="mt-px shrink-0 text-accent" />
+          <div className="flex grow flex-col gap-1.5">
+            <span className="text-14 font-semibold text-fg">
+              Steam installs Workshop mods on this copy
+            </span>
+            <Text tone="muted" className="text-13">
+              Subscribe to a mod on the Workshop, then come back here.
+            </Text>
+            <div className="mt-2 flex gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                icon={ArrowSquareOut}
+                onClick={() => void openWorkshopBrowse(true).catch(showError)}
+              >
+                Browse the Workshop
+              </Button>
+              <Button size="sm" icon={ArrowsClockwise} onClick={() => void rescan()}>
+                Rescan
+              </Button>
+            </div>
+          </div>
+        </Panel>
+      </div>
       {subscribed.length > 0 && (
         <div className="flex min-h-0 flex-col gap-1">
           <SectionTitle className="shrink-0">

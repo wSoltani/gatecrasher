@@ -3,8 +3,8 @@
  * work, screenshots and tests. It is loaded on demand and never inside the app itself.
  *
  * `?mock=` in the address picks a starting state: `first-run`, `empty`, `running`, `crashed`,
- * `update`, `slow`, `old-epic`, `unpatched`, `mac` (first run with a Mac copy whose War of the
- * Chosen data folder wasn't found). `?theme=light` starts in the light theme.
+ * `update`, `slow`, `old-epic`, `unpatched`, `steam` (a Steam copy with Workshop subscriptions),
+ * `mac` (first run with a Mac copy whose War of the Chosen data folder wasn't found). `?theme=light` starts in the light theme.
  */
 import type { Backend, Command } from "./ipc";
 import type {
@@ -440,7 +440,27 @@ state.mods.set(
           folder: mod.folder.replace("\\XCom2-WarOfTheChosen", ""),
         })),
 );
-state.mods.set(3, []);
+state.mods.set(
+  3,
+  scenario === "steam"
+    ? seedMods().map((mod) =>
+        mod.source === "workshop" && mod.workshopId !== null
+          ? {
+              ...mod,
+              source: "steam" as Source,
+              needs:
+                mod.dlcName === seedMods()[2]?.dlcName
+                  ? [
+                      { workshopId: 1127539414, title: "Evac All - WotC" },
+                      { workshopId: 2567230730, title: "[WOTC] Covert Infiltration Extras" },
+                    ]
+                  : mod.needs,
+            }
+          : mod,
+      )
+    : [],
+);
+if (scenario === "steam") state.settings.activeGame = 3;
 state.mods.set(4, []);
 for (const each of state.games) {
   const enabled = (state.mods.get(each.id) ?? [])
@@ -1507,16 +1527,16 @@ const handlers: Handlers = {
     console.info("open in browser:", url);
     return null;
   },
-  workshop_links: ({ workshopId, search }) => [
-    ...(workshopId === null
-      ? []
-      : [`https://steamcommunity.com/sharedfiles/filedetails/?id=${workshopId}`]),
-    ...(search === null
-      ? []
-      : [
-          `https://steamcommunity.com/workshop/browse/?appid=268500&searchtext=${encodeURIComponent(search)}`,
-        ]),
-  ],
+  open_workshop: ({ link, search, inSteam }) => {
+    if (
+      link !== null &&
+      !/^\d+$/.test(link) &&
+      !/steamcommunity\.com\/.*filedetails.*id=\d+/.test(link)
+    )
+      fail("badLink", "bad link", link);
+    console.info(inSteam ? "open in Steam:" : "open in browser:", link ?? search ?? "Workshop");
+    return null;
+  },
   check_update: async () => {
     await wait(300);
     return scenario === "update"

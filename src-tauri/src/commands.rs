@@ -516,12 +516,28 @@ fn open_url(handle: AppHandle, url: String) -> Reply<()> {
 }
 
 #[tauri::command]
-fn workshop_links(workshop_id: Option<u64>, search: Option<String>) -> Vec<String> {
-    workshop_id
-        .map(workshop::page_url)
-        .into_iter()
-        .chain(search.as_deref().map(workshop::search_url))
-        .collect()
+fn open_workshop(
+    handle: AppHandle,
+    link: Option<String>,
+    search: Option<String>,
+    in_steam: bool,
+) -> Reply<()> {
+    let workshop_id = link
+        .as_deref()
+        .map(|link| {
+            workshop::parse_id(link).ok_or_else(|| ErrorReport::from(&Error::BadLink(link.to_owned())))
+        })
+        .transpose()?;
+    let web_url = match (workshop_id, search.as_deref()) {
+        (Some(id), _) => workshop::page_url(id),
+        (None, Some(name)) => workshop::search_url(name),
+        (None, None) => workshop::browse_url(),
+    };
+    let opener = handle.opener();
+    if in_steam && opener.open_url(workshop::in_steam_client(&web_url, workshop_id), None::<&str>).is_ok() {
+        return Ok(());
+    }
+    opener.open_url(web_url, None::<&str>).map_err(internal)
 }
 
 pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
@@ -595,7 +611,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         open_path,
         reveal_path,
         open_url,
-        workshop_links,
+        open_workshop,
         updates::check_update,
         updates::install_update,
     ]
