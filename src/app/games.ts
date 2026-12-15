@@ -6,7 +6,7 @@ import { showError } from "@/app/library";
 import { toast } from "@/components/ui/toast";
 import { editionName, installLabel } from "@/lib/format";
 import { call, files } from "@/lib/ipc";
-import type { Game } from "@/lib/types";
+import type { Edition, FoundInstall, Game } from "@/lib/types";
 
 export interface Install {
   label: string;
@@ -30,6 +30,23 @@ export function useModCounts() {
   return useQuery({ queryKey: ["mod-counts"], queryFn: () => call("mod_counts") });
 }
 
+/** Asks for an edition's xcomgame folder in the Mac version, and returns the folder that holds it. */
+export async function chooseDataFolder(edition: Edition): Promise<string | null> {
+  const folder = await files.pickFolder(`Choose the xcomgame folder of ${editionName(edition)}`);
+  return folder && call("inspect_data_folder", { folder });
+}
+
+/** Asks for each data folder that wasn't found. Returns null if the person cancels. */
+async function withDataFolders(install: FoundInstall): Promise<FoundInstall | null> {
+  const dataDirs = { ...install.dataDirs };
+  for (const edition of install.missingData) {
+    const folder = await chooseDataFolder(edition);
+    if (!folder) return null;
+    dataDirs[edition] = folder;
+  }
+  return { ...install, dataDirs, missingData: [] };
+}
+
 /** Asks for a game folder and adds the copy of XCOM 2 found there. */
 export function useAddGameFolder() {
   const { setGames } = useApp();
@@ -39,7 +56,8 @@ export function useAddGameFolder() {
     const folder = await files.pickFolder("Choose the XCOM 2 folder");
     if (!folder) return;
     try {
-      const install = await call("inspect_game_folder", { folder });
+      const install = await withDataFolders(await call("inspect_game_folder", { folder }));
+      if (!install) return;
       setGames(await call("add_install", { install }));
       void client.invalidateQueries({ queryKey: ["mod-counts"] });
       toast(`Added ${install.editions.map(editionName).join(" and ")} from ${install.root}`);

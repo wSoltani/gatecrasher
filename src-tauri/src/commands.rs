@@ -141,6 +141,18 @@ async fn game_folders(core: Core<'_>, game_id: i64) -> Reply<Folders> {
 }
 
 #[tauri::command]
+async fn inspect_data_folder(core: Core<'_>, folder: PathBuf) -> Reply<PathBuf> {
+    run(&core, move |core| core.inspect_data_folder(&folder)).await
+}
+
+#[tauri::command]
+async fn set_data_dir(handle: AppHandle, core: Core<'_>, game_id: i64, folder: PathBuf) -> Reply<Game> {
+    let game = run(&core, move |core| core.set_data_dir(game_id, &folder)).await?;
+    allow_images(&handle, &game);
+    Ok(game)
+}
+
+#[tauri::command]
 async fn set_config_dir(core: Core<'_>, game_id: i64, folder: PathBuf) -> Reply<Game> {
     run(&core, move |core| core.set_config_dir(game_id, &folder)).await
 }
@@ -524,6 +536,8 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         remove_game,
         mod_counts,
         game_folders,
+        inspect_data_folder,
+        set_data_dir,
         set_config_dir,
         add_mod_root,
         remove_mod_root,

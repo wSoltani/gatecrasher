@@ -6,12 +6,13 @@ import {
   FolderOpen,
   FolderPlus,
   UsersThree,
+  Warning,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 
 import { useApp } from "@/app/context";
-import { installsOf } from "@/app/games";
+import { chooseDataFolder, installsOf } from "@/app/games";
 import { showError } from "@/app/library";
 import { StoreBadge } from "@/components/ui/badges";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ import { GameFolders } from "@/features/games/GameFolders";
 import { errorText, nameOf } from "@/lib/copy";
 import { editionName, plural, storeName } from "@/lib/format";
 import { call, files, listen, reportOf } from "@/lib/ipc";
-import type { FoundInstall, Game, Store, WriteMethod, WriteTests } from "@/lib/types";
+import type { Edition, FoundInstall, Game, Store, WriteMethod, WriteTests } from "@/lib/types";
 
 import { highlanderOf } from "../mods/tabs/relations";
 
@@ -38,8 +39,11 @@ export interface Finder {
   searching: boolean;
   installs: FoundInstall[];
   bad: BadFolder[];
+  /** Whether a Mac copy still needs a data folder chosen before it can be added. */
+  needsData: boolean;
   addFolder: () => Promise<void>;
   replaceBad: (path: string) => Promise<void>;
+  chooseData: (root: string, edition: Edition) => Promise<void>;
 }
 
 /** Looks for copies of XCOM 2 in the three stores and keeps the folders the person adds by hand. */
@@ -51,20 +55,45 @@ export function useFinder(known: Game[]): Finder {
   });
   const [added, setAdded] = useState<FoundInstall[]>([]);
   const [bad, setBad] = useState<BadFolder[]>([]);
+  const [chosen, setChosen] = useState<Record<string, Partial<Record<Edition, string>>>>({});
 
   const installs = [
-    ...installsOf(known).map(({ games }) => ({
+    ...installsOf(known).map(({ games }): FoundInstall => ({
       store: games[0]?.store ?? "other",
       root: games[0]?.root ?? "",
       editions: games.map((game) => game.edition),
       workshopDir: null,
       prefix: games[0]?.prefix ?? null,
+      dataDirs: Object.fromEntries(
+        games.flatMap((game) => (game.dataDir ? [[game.edition, game.dataDir]] : [])),
+      ),
+      missingData: [],
     })),
     ...(detected.data ?? []),
     ...added,
-  ].filter(
-    (install, index, all) => all.findIndex((other) => samePath(other.root, install.root)) === index,
-  );
+  ]
+    .filter(
+      (install, index, all) =>
+        all.findIndex((other) => samePath(other.root, install.root)) === index,
+    )
+    .map((install) => {
+      const picked = chosen[install.root] ?? {};
+      return {
+        ...install,
+        dataDirs: { ...install.dataDirs, ...picked },
+        missingData: install.missingData.filter((edition) => !picked[edition]),
+      };
+    });
+
+  const chooseData = async (root: string, edition: Edition) => {
+    try {
+      const folder = await chooseDataFolder(edition);
+      if (!folder) return;
+      setChosen((current) => ({ ...current, [root]: { ...current[root], [edition]: folder } }));
+    } catch (error) {
+      showError(error);
+    }
+  };
 
   const inspect = async (replacing?: string) => {
     const folder = await files.pickFolder("Choose the XCOM 2 folder");
@@ -82,8 +111,10 @@ export function useFinder(known: Game[]): Finder {
     searching: detected.isPending,
     installs,
     bad,
+    needsData: installs.some((install) => install.missingData.length > 0),
     addFolder: () => inspect(),
     replaceBad: inspect,
+    chooseData,
   };
 }
 
@@ -135,11 +166,30 @@ export function FindStep({ finder }: { finder: Finder }) {
               .reverse()
               .map((edition) => (
                 <span key={edition} className="flex items-center gap-1.5 text-13 text-fg-2">
-                  <Check size={14} className="shrink-0 text-accent" />
+                  {install.missingData.includes(edition) ? (
+                    <Warning size={14} weight="fill" className="shrink-0 text-warn" />
+                  ) : (
+                    <Check size={14} className="shrink-0 text-accent" />
+                  )}
                   {editionName(edition)}
                 </span>
               ))}
           </div>
+          {install.missingData.map((edition) => (
+            <div key={edition} className="flex items-center gap-3">
+              <span className="grow text-13 leading-[18px] text-fg-2">
+                Gatecrasher couldn’t find where {editionName(edition)} keeps its mods. Choose its
+                xcomgame folder.
+              </span>
+              <Button
+                size="sm"
+                icon={FolderOpen}
+                onClick={() => void finder.chooseData(install.root, edition)}
+              >
+                Choose folder
+              </Button>
+            </div>
+          ))}
         </div>
       ))}
       {finder.bad.map((folder) => (

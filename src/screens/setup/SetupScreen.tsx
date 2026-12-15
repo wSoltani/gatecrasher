@@ -88,7 +88,7 @@ export function SetupScreen() {
           primary={{
             label: "Continue",
             onClick: () => void addInstalls(),
-            disabled: busy || finder.searching || finder.installs.length === 0,
+            disabled: busy || finder.searching || finder.needsData || finder.installs.length === 0,
           }}
         >
           <FindStep finder={finder} />

@@ -26,6 +26,7 @@ CREATE TABLE games (
     launch_method TEXT NOT NULL DEFAULT 'direct',
     launch_options TEXT NOT NULL DEFAULT '{}',
     crash TEXT,
+    data_dir TEXT,
     UNIQUE (root, edition)
 );
 CREATE TABLE mod_roots (
@@ -406,8 +407,12 @@ impl Storage {
         connection.pragma_update(None, "foreign_keys", true)?;
         connection.pragma_update(None, "journal_mode", "WAL")?;
         let version: u32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version == 0 {
-            connection.execute_batch(&format!("BEGIN; {SCHEMA} PRAGMA user_version = 1; COMMIT;"))?;
+        match version {
+            0 => connection.execute_batch(&format!("BEGIN; {SCHEMA} PRAGMA user_version = 2; COMMIT;"))?,
+            1 => connection.execute_batch(
+                "BEGIN; ALTER TABLE games ADD COLUMN data_dir TEXT; PRAGMA user_version = 2; COMMIT;",
+            )?,
+            _ => {}
         }
         Ok(Self { connection: Mutex::new(connection) })
     }
@@ -466,7 +471,7 @@ impl Storage {
             roots.entry(game_id).or_default().push(root);
         }
         let mut statement = db.prepare(
-            "SELECT id, store, edition, root, config_dir, write_method, launch_method, launch_options
+            "SELECT id, store, edition, root, config_dir, write_method, launch_method, launch_options, data_dir
              FROM games ORDER BY root, edition",
         )?;
         let games = statement
@@ -483,6 +488,7 @@ impl Storage {
                     write_method: column(row, 5, WriteMethod::parse)?,
                     launch_method: column(row, 6, LaunchMethod::parse)?,
                     launch_options: from_json(&row.get::<_, String>(7)?),
+                    data_dir: row.get::<_, Option<String>>(8)?.map(PathBuf::from),
                     mod_roots: roots.remove(&id).unwrap_or_default(),
                 })
             })?
@@ -535,13 +541,15 @@ impl Storage {
         let mut db = self.db();
         let transaction = db.transaction()?;
         transaction.execute(
-            "UPDATE games SET config_dir = ?2, write_method = ?3, launch_method = ?4, launch_options = ?5 WHERE id = ?1",
+            "UPDATE games SET config_dir = ?2, write_method = ?3, launch_method = ?4, launch_options = ?5, data_dir = ?6
+             WHERE id = ?1",
             params![
                 game.id,
                 text(&game.config_dir),
                 game.write_method.as_str(),
                 game.launch_method.as_str(),
-                json(&game.launch_options)
+                json(&game.launch_options),
+                game.data_dir.as_deref().map(text)
             ],
         )?;
         transaction.execute("DELETE FROM mod_roots WHERE game_id = ?1", [game.id])?;
@@ -945,6 +953,25 @@ mod tests {
         settings.active_game = Some(3);
         storage.save_settings(&settings).unwrap();
         assert_eq!(storage.settings().unwrap(), settings);
+    }
+
+    #[test]
+    fn a_first_version_database_gains_the_data_folder() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(&format!(
+                "{SCHEMA} ALTER TABLE games DROP COLUMN data_dir; PRAGMA user_version = 1;"
+            ))
+            .unwrap();
+        let storage = Storage::prepare(connection).unwrap();
+        let mut game = storage
+            .add_game(Store::Steam, Edition::Wotc, Path::new("/Game"), Path::new("/Docs"), &[])
+            .unwrap();
+        assert_eq!(game.data_dir, None);
+
+        game.data_dir = Some("/Game/Data".into());
+        storage.save_game(&game).unwrap();
+        assert_eq!(storage.game(game.id).unwrap().data_dir, Some("/Game/Data".into()));
     }
 
     #[test]

@@ -3,7 +3,8 @@
  * work, screenshots and tests. It is loaded on demand and never inside the app itself.
  *
  * `?mock=` in the address picks a starting state: `first-run`, `empty`, `running`, `crashed`,
- * `update`, `slow`, `old-epic`, `unpatched`. `?theme=light` starts in the light theme.
+ * `update`, `slow`, `old-epic`, `unpatched`, `mac` (first run with a Mac copy whose War of the
+ * Chosen data folder wasn't found). `?theme=light` starts in the light theme.
  */
 import type { Backend, Command } from "./ipc";
 import type {
@@ -349,6 +350,7 @@ function game(id: number, store: Game["store"], edition: Game["edition"], root: 
     launchMethod: "direct",
     launchOptions: { flags: ["-review", "-noRedScreens"], language: null, extra: "" },
     prefix: null,
+    dataDir: null,
   };
 }
 
@@ -369,7 +371,7 @@ interface State {
   nextId: number;
 }
 
-const firstRun = scenario === "first-run";
+const firstRun = scenario === "first-run" || scenario === "mac";
 
 const state: State = {
   settings: {
@@ -837,6 +839,20 @@ const handlers: Handlers = {
   report_usage: () => null,
   detect_installs: async () => {
     await wait(900);
+    if (scenario === "mac") {
+      const root = "/Users/me/Library/Application Support/Steam/steamapps/common/XCOM 2";
+      return [
+        {
+          store: "steam",
+          root,
+          editions: ["base", "wotc"],
+          workshopDir: null,
+          prefix: null,
+          dataDirs: { base: `${root}/XCOM2Data` },
+          missingData: ["wotc"],
+        },
+      ];
+    }
     return [
       {
         store: "epic",
@@ -844,6 +860,8 @@ const handlers: Handlers = {
         editions: ["base", "wotc"],
         workshopDir: null,
         prefix: null,
+        dataDirs: {},
+        missingData: [],
       },
       {
         store: "steam",
@@ -851,18 +869,31 @@ const handlers: Handlers = {
         editions: ["base", "wotc"],
         workshopDir: "D:\\SteamLibrary\\steamapps\\workshop\\content\\268500",
         prefix: null,
+        dataDirs: {},
+        missingData: [],
       },
     ];
   },
   inspect_game_folder: ({ folder }) =>
     folder.toLowerCase().includes("xcom")
-      ? { store: "other", root: folder, editions: ["wotc"], workshopDir: null, prefix: null }
+      ? {
+          store: "other",
+          root: folder,
+          editions: ["wotc"],
+          workshopDir: null,
+          prefix: null,
+          dataDirs: {},
+          missingData: [],
+        }
       : fail("notAGameFolder", "no exe", folder),
   add_install: ({ install }) => {
     for (const edition of install.editions) {
       if (state.games.some((each) => each.root === install.root && each.edition === edition))
         continue;
-      const added = game(state.nextId++, install.store, edition, install.root);
+      const added = {
+        ...game(state.nextId++, install.store, edition, install.root),
+        dataDir: install.dataDirs[edition] ?? null,
+      };
       state.games.push(added);
       const mods =
         state.games.length <= 2 && edition === "wotc"
@@ -888,6 +919,8 @@ const handlers: Handlers = {
     return {
       gameDir: found.edition === "wotc" ? `${found.root}\\XCom2-WarOfTheChosen` : found.root,
       exeFound: true,
+      dataDir: found.dataDir,
+      dataDirFound: found.dataDir !== null,
       configDir: found.configDir,
       configDirExists: true,
       modRoots: found.modRoots.map((root) => ({
@@ -896,6 +929,11 @@ const handlers: Handlers = {
       })),
     };
   },
+  inspect_data_folder: ({ folder }) =>
+    /xcomgame$/i.test(folder)
+      ? folder.replace(/[\\/]xcomgame$/i, "")
+      : fail("invalid", `${folder} isn't a game data folder`),
+  set_data_dir: ({ gameId, folder }) => Object.assign(gameOf(gameId), { dataDir: folder }),
   set_config_dir: ({ gameId, folder }) => Object.assign(gameOf(gameId), { configDir: folder }),
   add_mod_root: ({ gameId, folder }) => {
     const found = gameOf(gameId);

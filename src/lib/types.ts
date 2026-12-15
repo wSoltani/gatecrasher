@@ -30,6 +30,8 @@ export interface Game {
   launchOptions: LaunchOptions;
   /** The Wine prefix a Windows copy runs in on Linux. */
   prefix: string | null;
+  /** The Mac version's game data folder, which holds its xcomgame folder. */
+  dataDir: string | null;
 }
 
 export interface Settings {
@@ -66,6 +68,10 @@ export interface FoundInstall {
   editions: Edition[];
   workshopDir: string | null;
   prefix: string | null;
+  /** Where each edition of the Mac version keeps its xcomgame folder, found or chosen. */
+  dataDirs: Partial<Record<Edition, string>>;
+  /** Editions of the Mac version whose data folder wasn't found. */
+  missingData: Edition[];
 }
 
 export type ErrorKind =
@@ -380,6 +386,8 @@ export interface BackupEntry {
 export interface Folders {
   gameDir: string;
   exeFound: boolean;
+  dataDir: string | null;
+  dataDirFound: boolean;
   configDir: string;
   configDirExists: boolean;
   modRoots: (ModRoot & { exists: boolean })[];
@@ -437,6 +445,8 @@ export interface Commands {
   detect_installs: { args: void; reply: FoundInstall[] };
   inspect_game_folder: { args: { folder: string }; reply: FoundInstall };
   add_install: { args: { install: FoundInstall }; reply: Game[] };
+  inspect_data_folder: { args: { folder: string }; reply: string };
+  set_data_dir: { args: { gameId: number; folder: string }; reply: Game };
   remove_game: { args: { gameId: number }; reply: Game[] };
   mod_counts: { args: void; reply: Record<number, number> };
   game_folders: { args: { gameId: number }; reply: Folders };

@@ -2,13 +2,12 @@
 //! `XCOM 2 WotC.app`, in the game's Steam folder, and each keeps its settings in its own folder
 //! in Application Support.
 
-use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
 
 use walkdir::WalkDir;
 
+use crate::error::{Error, Result};
 use crate::game::Edition;
 
 /// How deep in the game folder the data folders are looked for, app bundles included.
@@ -55,6 +54,10 @@ fn mentions_wotc(path: &Path) -> bool {
     text.contains("wotc") || text.contains("warofthechosen")
 }
 
+fn holds_mod_options(xcomgame: &Path) -> bool {
+    has_child(xcomgame, "config").is_some_and(|config| has_child(&config, "defaultmodoptions.ini").is_some())
+}
+
 /// The folders that hold an `xcomgame` folder with the game's mod settings.
 fn data_dirs(root: &Path) -> Vec<PathBuf> {
     WalkDir::new(root)
@@ -62,31 +65,39 @@ fn data_dirs(root: &Path) -> Vec<PathBuf> {
         .into_iter()
         .flatten()
         .filter(|entry| entry.file_type().is_dir() && named(entry.path(), "xcomgame"))
-        .filter(|entry| {
-            has_child(entry.path(), "config")
-                .is_some_and(|config| has_child(&config, "defaultmodoptions.ini").is_some())
-        })
+        .filter(|entry| holds_mod_options(entry.path()))
         .filter_map(|entry| entry.path().parent().map(Path::to_owned))
         .collect()
 }
 
-/// The folder that holds an edition's `xcomgame` folder. Feral only documents the base game's,
-/// `XCOM2Data`, so War of the Chosen's is the one whose path names it.
-pub fn data_dir(root: &Path, edition: Edition) -> Option<PathBuf> {
-    static FOUND: OnceLock<Mutex<HashMap<(PathBuf, Edition), PathBuf>>> = OnceLock::new();
-    let found = FOUND.get_or_init(Mutex::default);
-    let key = (root.to_owned(), edition);
-    if let Some(folder) = found.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&key) {
-        return Some(folder.clone());
-    }
-    let folder = data_dirs(root)
+/// Looks for the folder that holds an edition's `xcomgame` folder. Feral only documents the base
+/// game's, `XCOM2Data`, so War of the Chosen's is the one whose path names it. Finding none
+/// means the person has to choose it.
+pub fn find_data_dir(root: &Path, edition: Edition) -> Option<PathBuf> {
+    data_dirs(root)
         .into_iter()
         .filter(|folder| {
             mentions_wotc(folder.strip_prefix(root).unwrap_or(folder)) == (edition == Edition::Wotc)
         })
-        .min_by_key(|folder| folder.components().count())?;
-    found.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(key, folder.clone());
-    Some(folder)
+        .min_by_key(|folder| folder.components().count())
+}
+
+/// Accepts a chosen `xcomgame` folder, or the folder that holds it, and returns the latter.
+pub fn check_data_dir(picked: &Path) -> Result<PathBuf> {
+    if named(picked, "xcomgame") && holds_mod_options(picked) {
+        return picked.parent().map(Path::to_owned).ok_or_else(|| not_data(picked));
+    }
+    match has_child(picked, "xcomgame") {
+        Some(xcomgame) if holds_mod_options(&xcomgame) => Ok(picked.to_owned()),
+        _ => Err(not_data(picked)),
+    }
+}
+
+fn not_data(picked: &Path) -> Error {
+    Error::Invalid(format!(
+        "{} isn't a game data folder. Choose the xcomgame folder that has config/defaultmodoptions.ini in it.",
+        picked.display()
+    ))
 }
 
 #[cfg(test)]
@@ -107,12 +118,24 @@ mod tests {
         data(&root, "XCOM 2 WotC.app/Contents/Resources/XCOM2WotCData");
         fs::create_dir_all(root.join("Other/xcomgame")).unwrap();
 
-        assert_eq!(data_dir(&root, Edition::Base), Some(root.join("XCOM2Data")));
+        assert_eq!(find_data_dir(&root, Edition::Base), Some(root.join("XCOM2Data")));
         assert_eq!(
-            data_dir(&root, Edition::Wotc),
+            find_data_dir(&root, Edition::Wotc),
             Some(root.join("XCOM 2 WotC.app/Contents/Resources/XCOM2WotCData"))
         );
-        assert_eq!(data_dir(&folder.path().join("Empty"), Edition::Wotc), None);
+        assert_eq!(find_data_dir(&folder.path().join("Empty"), Edition::Wotc), None);
+    }
+
+    #[test]
+    fn a_chosen_data_folder_is_the_one_holding_xcomgame() {
+        let folder = tempfile::tempdir().unwrap();
+        let data_folder = folder.path().join("Data");
+        data(folder.path(), "Data");
+
+        assert_eq!(check_data_dir(&data_folder).unwrap(), data_folder);
+        assert_eq!(check_data_dir(&data_folder.join("xcomgame")).unwrap(), data_folder);
+        assert!(check_data_dir(folder.path()).is_err());
+        assert!(check_data_dir(&data_folder.join("xcomgame/config")).is_err());
     }
 
     #[test]

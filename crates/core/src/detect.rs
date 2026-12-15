@@ -1,5 +1,6 @@
 //! Finds XCOM 2 installs from Steam, Epic and GOG, or from a folder the user picks.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -18,6 +19,34 @@ pub struct FoundInstall {
     /// The Wine prefix a Windows copy runs in on Linux.
     #[serde(default)]
     pub prefix: Option<PathBuf>,
+    /// Where each edition of Feral's Mac port keeps its `xcomgame` folder, found or chosen.
+    #[serde(default)]
+    pub data_dirs: BTreeMap<Edition, PathBuf>,
+    /// Editions of Feral's Mac port whose data folder wasn't found, so the person has to choose it.
+    #[serde(default)]
+    pub missing_data: Vec<Edition>,
+}
+
+impl FoundInstall {
+    fn new(store: Store, root: PathBuf, workshop_dir: Option<PathBuf>, prefix: Option<PathBuf>) -> Self {
+        let editions = editions(&root);
+        let (data_dirs, missing_data) = feral_data(&root, &editions);
+        Self { store, root, editions, workshop_dir, prefix, data_dirs, missing_data }
+    }
+}
+
+fn feral_data(root: &Path, editions: &[Edition]) -> (BTreeMap<Edition, PathBuf>, Vec<Edition>) {
+    let mut found = BTreeMap::new();
+    let mut missing = Vec::new();
+    for &edition in editions.iter().filter(|edition| edition.is_feral(root)) {
+        match crate::feral::find_data_dir(root, edition) {
+            Some(folder) => {
+                found.insert(edition, folder);
+            }
+            None => missing.push(edition),
+        }
+    }
+    (found, missing)
 }
 
 /// Probes every store. A store that isn't installed simply contributes nothing.
@@ -51,20 +80,19 @@ pub fn inspect_folder(picked: &Path) -> Result<FoundInstall> {
         return Ok(with_prefix(found, heroic.prefix));
     }
     let store = guess_store(root);
-    Ok(FoundInstall {
+    Ok(FoundInstall::new(
         store,
-        root: root.to_owned(),
-        editions: editions(root),
-        workshop_dir: steam::workshop_dir_for(root),
-        prefix: steam::prefix_for(root).filter(|_| store == Store::Steam),
-    })
+        root.to_owned(),
+        steam::workshop_dir_for(root),
+        steam::prefix_for(root).filter(|_| store == Store::Steam),
+    ))
 }
 
 fn install_at(store: Store, root: PathBuf) -> Option<FoundInstall> {
-    let editions = editions(&root);
     let workshop_dir = if store == Store::Steam { steam::workshop_dir_for(&root) } else { None };
     let prefix = if store == Store::Steam { steam::prefix_for(&root) } else { None };
-    (!editions.is_empty()).then_some(FoundInstall { store, root, editions, workshop_dir, prefix })
+    let found = FoundInstall::new(store, root, workshop_dir, prefix);
+    (!found.editions.is_empty()).then_some(found)
 }
 
 /// Heroic's prefix for a game it installed on Linux.
