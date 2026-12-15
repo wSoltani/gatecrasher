@@ -93,7 +93,7 @@ impl App {
         }
         let game = {
             let _writing = self.exclusive()?;
-            let game = self.storage.game(game_id)?;
+            let game = self.settled_game(game_id)?;
             self.update_engine_ini(&game)?;
             self.tick_in_launcher(&game, &modlist::read_enabled(&game)?)?;
             if let Some(settings) = epic_settings(game.store).filter(|_| game.prefix.is_none()) {
@@ -145,7 +145,7 @@ impl App {
     }
 
     fn record_session_end(&self, game_id: i64, started: SystemTime) -> Result<()> {
-        let game = self.storage.game(game_id)?;
+        let game = self.settled_game(game_id)?;
         let enabled = modlist::read_enabled(&game)?;
         let mods: Vec<_> = library::scan(&game, &enabled, &self.storage.mod_meta(game.id)?, &self.sizes)
             .into_iter()
