@@ -309,13 +309,9 @@ mod tests {
         bench.app.remove_game(bench.game.id).unwrap();
         let prefix = bench.fake.folder.path().join("Games/Heroic/Prefixes/XCOM 2");
         fs::create_dir_all(prefix.join("drive_c/users/Public/Documents")).unwrap();
-        let install = FoundInstall {
-            store: Store::Gog,
-            root: bench.game.root.clone(),
-            editions: vec![],
-            workshop_dir: None,
-            prefix: Some(prefix.clone()),
-        };
+        let mut install = detect::inspect_folder(&bench.game.root).unwrap();
+        install.store = Store::Gog;
+        install.prefix = Some(prefix.clone());
         let game = bench.app.add_install(&install).unwrap().remove(0);
         assert!(game.config_dir.starts_with(prefix.join("drive_c/users/steamuser")));
 
