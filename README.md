@@ -11,14 +11,19 @@ so it works with Epic and GOG copies as well.
 
 - Enable, disable and remove mods
 - Install mods from a zip, 7z or rar file, or a folder, by dragging it onto the window
-- Paste a Steam Workshop link and Gatecrasher opens a download page for it in your browser
+- Paste a Steam Workshop link to open a download page in your browser, or the mod's page in the
+  Steam client if you play on Steam
+- Manage the mods you subscribe to on the Workshop (Steam)
 - Open Nexus Mods in your browser, then drop in the file you downloaded
 - Install the Community Highlander straight from its GitHub releases
 - Use the Highlander on Epic. The official release doesn't load there
   ([X2WOTCCommunityHighlander#1142](https://github.com/X2CommunityCore/X2WOTCCommunityHighlander/issues/1142)),
   so Gatecrasher patches it from your own game files after each install or update
-- Catch missing dependencies, incompatible mods, mods for the wrong game, duplicates, class
-  override conflicts and run order loops, with a fix offered where there is one
+- Run mods made for the Steam version on Epic, like Long War of the Chosen. Gatecrasher patches
+  them from your own game files
+- Catch missing dependencies, including the required items on a mod's Workshop page, incompatible
+  mods, mods for the wrong game, duplicates, class override conflicts and run order loops, with a
+  fix offered where there is one
 - Save profiles and share them as files
 - Edit mod config files as a form or as text, with a backup taken before every change
 - Separate mod lists for XCOM 2 and War of the Chosen
