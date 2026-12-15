@@ -75,5 +75,3 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy -p gatecrasher-core --all-targets -- -D warnings
       - run: cargo test -p gatecrasher-core
-
-  # TEMPORARY: proves the Mac release build on this PR. Remove before merging.
