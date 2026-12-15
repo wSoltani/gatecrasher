@@ -1,16 +1,16 @@
 <img src="docs/gatecrasher-banner.jpg" alt="Gatecrasher, mod manager for XCOM 2" width="100%" />
 
-Gatecrasher is a mod manager for XCOM 2 and War of the Chosen. Unlike AML, it doesn't need Steam,
-so it works with Epic and GOG copies as well.
+Gatecrasher is a mod manager for XCOM 2 and War of the Chosen. Unlike the Alternative Mod
+Launcher (AML), it doesn't need Steam, so it also works with the Epic and GOG versions.
 
-[Download the latest release](https://github.com/wSoltani/gatecrasher/releases) (Windows, Linux or Mac, Beta)
+[Download the latest release](https://github.com/wSoltani/gatecrasher/releases) (beta, for Windows, Linux and Mac)
 
 <img src="docs/screenshot.png" alt="Gatecrasher's mod list, with on/off switches, two flagged problems and the selected mod's details on the right" width="100%" />
 
 ## Features
 
 - Enable, disable and remove mods
-- Install mods from a zip, 7z or rar file, or a folder, by dragging it onto the window
+- Install a mod by dragging its folder or its zip, 7z or rar file onto the window
 - Paste a Steam Workshop link to open a download page in your browser, or the mod's page in the
   Steam client if you play on Steam
 - Manage the mods you subscribe to on the Workshop (Steam)
@@ -26,7 +26,7 @@ so it works with Epic and GOG copies as well.
   fix offered where there is one
 - Save profiles and share them as files
 - Edit mod config files as a form or as text, with a backup taken before every change
-- Separate mod lists for XCOM 2 and War of the Chosen
+- Keep separate mod lists for XCOM 2 and War of the Chosen
 - Launch the game with your own launch options
 - Updates itself
 
@@ -44,7 +44,7 @@ through Steam or Heroic. Feral's native Linux version isn't supported. If the wi
 start it with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 
 On a Mac, grab `Gatecrasher_<version>_universal.dmg` and drag Gatecrasher to Applications. It
-isn't notarized by Apple, so the first time you open it macOS blocks it: open System Settings >
+isn't notarized by Apple, so the first time you open it, macOS blocks it: open System Settings >
 Privacy & Security and click "Open Anyway". It works with Feral's Mac version of the game from
 Steam.
 
@@ -55,14 +55,15 @@ It checks for updates when it starts. You can turn that off, or switch to the be
 Settings > Updates.
 
 It also sends a short usage report when it starts, at most once a day: a random install ID, the
-app version, your store and game, and a range for how many mods you have. No mod names, file
-paths or account names. Settings > Usage data turns it off and shows the report word for word.
+app version, your store and game, and a range for how many mods you have. It doesn't include mod
+names, file paths or account names. Settings > Usage data turns it off and shows the report word
+for word.
 
 ## Status
 
-Beta. I play on Epic and test every build there with War of the Chosen. Steam, GOG, Linux and Mac should
-work the same way, but nobody has tried them yet. If you play on any of them, a bug report would help
-a lot.
+Gatecrasher is in beta. I play on Epic with War of the Chosen and test every build there. Steam,
+GOG, Linux and Mac are supported but untested, so if you play on one of them and something
+breaks, please open an issue.
 
 ## Bug reports
 
