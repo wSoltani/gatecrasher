@@ -153,7 +153,7 @@ mod tests {
         fs::create_dir_all(config.join("GamesConfig")).unwrap();
         fs::write(
             config.join("GamesConfig").join(format!("{EPIC_APP_NAME}.json")),
-            format!(r#"{{"{EPIC_APP_NAME}": {{"winePrefix": "{}"}}, "version": "v0"}}"#, prefix.display()),
+            serde_json::json!({ EPIC_APP_NAME: { "winePrefix": prefix }, "version": "v0" }).to_string(),
         )
         .unwrap();
         fs::write(config.join("config.json"), r#"{"defaultSettings": {"winePrefix": "/shared"}}"#).unwrap();
