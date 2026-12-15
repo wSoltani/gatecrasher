@@ -346,7 +346,7 @@ mod tests {
     use super::*;
     use crate::app::testing::Bench;
     use crate::checks::Check;
-    use crate::game::Edition;
+    use crate::game::{Edition, Store};
 
     #[test]
     fn an_own_description_outlives_a_mod_update_and_blank_text_drops_it() {
@@ -396,6 +396,17 @@ mod tests {
 
         bench.app.set_enabled(bench.game.id, &[bench.key("ModA")], false).unwrap();
         assert!(bench.ticked_in_launcher().unwrap().contains("<EnabledWOTCMods />"));
+    }
+
+    #[test]
+    fn under_wine_the_games_launcher_keeps_its_ticks_in_the_prefix() {
+        let bench = Bench::in_prefix(Store::Epic, Edition::Wotc);
+        bench.fake.add_mod("ModA", "RequiresXPACK=true");
+
+        bench.app.set_enabled(bench.game.id, &[bench.key("ModA")], true).unwrap();
+        let prefix = bench.game.prefix.as_ref().unwrap();
+        let file = crate::launcher_list::file_in(&crate::wine::app_data(prefix));
+        assert!(fs::read_to_string(file).unwrap().contains("<string>MODA</string>"));
     }
 
     #[test]

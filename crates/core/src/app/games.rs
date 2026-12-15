@@ -64,7 +64,8 @@ impl App {
 
     pub(super) fn correct_config_dirs(&self, my_games: &Path) -> Result<()> {
         for mut game in self.storage.games()? {
-            if let Some(folder) = corrected_config_dir(&game, my_games) {
+            let my_games = game.prefix.as_deref().map_or_else(|| my_games.to_owned(), crate::wine::my_games);
+            if let Some(folder) = corrected_config_dir(&game, &my_games) {
                 game.config_dir = folder;
                 self.storage.save_game(&game)?;
             }
@@ -106,7 +107,8 @@ impl App {
                         .filter(|folder| folder.is_dir())
                         .map(|folder| ModRoot { path: folder.clone(), kind: RootKind::Workshop }),
                 );
-                let config_dir = edition.user_config_dir(install.store, &game::my_games());
+                let my_games = install.prefix.as_deref().map_or_else(game::my_games, crate::wine::my_games);
+                let config_dir = edition.user_config_dir(install.store, &my_games);
                 let mut game =
                     self.storage.add_game(install.store, *edition, &found.root, &config_dir, &roots)?;
                 if let Some(arguments) = epic_arguments(install.store) {
@@ -271,11 +273,32 @@ mod tests {
             root: bench.game.root.clone(),
             editions: vec![],
             workshop_dir: None,
+            prefix: None,
         };
         let games = bench.app.add_install(&install).unwrap();
         assert_eq!(games.len(), 1);
         assert_eq!(games[0].id, bench.game.id);
         assert_eq!(bench.app.games().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_copy_in_a_wine_prefix_keeps_its_settings_there() {
+        let bench = Bench::new(Edition::Wotc);
+        bench.app.remove_game(bench.game.id).unwrap();
+        let prefix = bench.fake.folder.path().join("compatdata/268500/pfx");
+        let install = FoundInstall {
+            store: Store::Steam,
+            root: bench.game.root.clone(),
+            editions: vec![],
+            workshop_dir: None,
+            prefix: Some(prefix.clone()),
+        };
+        let games = bench.app.add_install(&install).unwrap();
+        assert_eq!(
+            games[0].config_dir,
+            prefix.join("drive_c/users/steamuser/Documents/My Games/XCOM2 War of the Chosen/XComGame/Config")
+        );
+        assert_eq!(games[0].prefix, Some(prefix));
     }
 
     #[test]

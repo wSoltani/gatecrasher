@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag such as v1.0.0 builds the signed Windows installer and publishes it.
+# Pushing a tag such as v1.0.0 builds the signed Windows installer and Linux AppImage and publishes them.
 # A tag with a suffix, such as v1.1.0-beta.1, goes to the beta channel only.
 on:
   push:
@@ -72,15 +72,69 @@ jobs:
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
 
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+          save-if: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build --bundles appimage
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: |
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/appimage/*.AppImage.sig
+          if-no-files-found: error
+
+  # The Windows job creates the release and its update file; this adds the AppImage to both.
+  publish:
+    needs: [release, linux]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: appimage
+          path: appimage
+
+      - name: Add the AppImage to the release and its update file
+        shell: bash
+        run: |
+          image="$(ls appimage/*.AppImage)"
+          name="$(basename "$image")"
+          gh release upload "$TAG" "$image" "$image.sig" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release download "$TAG" --pattern latest.json --dir channel --repo "$GITHUB_REPOSITORY"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
+          jq --arg url "$url" --rawfile signature "$image.sig" \
+            '.platforms["linux-x86_64"] = {signature: $signature, url: $url}
+             | .platforms["linux-x86_64-appimage"] = {signature: $signature, url: $url}' \
+            channel/latest.json > latest.json
+          gh release upload "$TAG" latest.json --clobber --repo "$GITHUB_REPOSITORY"
+
       # The beta channel reads its update file from one fixed release, so every version,
       # stable or beta, replaces the file there.
       - name: Point the beta channel at this version
         shell: bash
         run: |
-          gh release download "$TAG" --pattern latest.json --dir channel
-          if ! gh release view beta-channel > /dev/null 2>&1; then
-            gh release create beta-channel --prerelease --target "$GITHUB_SHA" \
+          if ! gh release view beta-channel --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create beta-channel --prerelease --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" \
               --title "Beta channel" \
               --notes "Holds the update file the beta channel reads. There is nothing to download here."
           fi
-          gh release upload beta-channel channel/latest.json --clobber
+          gh release upload beta-channel latest.json --clobber --repo "$GITHUB_REPOSITORY"

@@ -94,8 +94,12 @@ pub fn test_write(game: &Game, method: WriteMethod) -> Result<()> {
     outcome
 }
 
-fn engine_path(folder: &Path) -> String {
-    let mut path = folder.to_string_lossy().into_owned();
+/// A folder as the game names it, which under Wine is a Windows path.
+fn engine_path(game: &Game, folder: &Path) -> String {
+    let mut path = match &game.prefix {
+        Some(prefix) => crate::wine::windows_path(prefix, folder),
+        None => folder.to_string_lossy().into_owned(),
+    };
     if !path.ends_with(['\\', '/']) {
         path.push('\\');
     }
@@ -121,7 +125,7 @@ fn same_folders(left: &[String], right: &[String]) -> bool {
 /// only listed once a folder other than the game's own `Mods` is in use.
 pub fn engine_update(game: &Game) -> Result<Option<IniFile>> {
     let file = game.user_engine_ini();
-    let wanted: Vec<String> = game.mod_roots.iter().map(|root| engine_path(&root.path)).collect();
+    let wanted: Vec<String> = game.mod_roots.iter().map(|root| engine_path(game, &root.path)).collect();
     let extra_roots = game.mod_roots.iter().any(|root| root.kind != RootKind::Default);
 
     let mut engine = if file.is_file() {
@@ -242,5 +246,19 @@ mod tests {
         assert_eq!(folders[1], format!("{}\\", extra.display()));
         listed.write(&fake.game.user_engine_ini()).unwrap();
         assert!(engine_update(&fake.game).unwrap().is_none());
+    }
+
+    #[test]
+    fn under_wine_extra_folders_are_listed_as_the_game_sees_them() {
+        let mut fake = FakeGame::new(Edition::Wotc);
+        let prefix = fake.folder.path().join("pfx");
+        fake.game.prefix = Some(prefix.clone());
+        let extra = fake.folder.path().join("MoreMods");
+        fake.game.mod_roots.push(ModRoot { path: extra.clone(), kind: RootKind::Custom });
+        fs::write(fake.game.user_engine_ini(), "[Engine.Engine]\r\n").unwrap();
+        let listed = engine_update(&fake.game).unwrap().unwrap();
+        let folders = listed.ini.values(ENUMERATOR_SECTION, MOD_ROOT_DIRS);
+        assert_eq!(folders[1], format!("{}\\", crate::wine::windows_path(&prefix, &extra)));
+        assert!(folders.iter().all(|folder| folder.starts_with("Z:\\")));
     }
 }

@@ -12,8 +12,13 @@ use crate::game::Edition;
 const ROOT_END: &str = "</ModListSaver>";
 const LINE_END: &str = "\r\n";
 
+/// The file in this computer's `%APPDATA%`. Only Windows has one.
 pub fn file() -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join("ModLauncherWPF").join("ModData_XPAC").join("mod_data.xml"))
+    if cfg!(windows) { Some(file_in(&dirs::config_dir()?)) } else { None }
+}
+
+pub fn file_in(app_data: &Path) -> PathBuf {
+    app_data.join("ModLauncherWPF").join("ModData_XPAC").join("mod_data.xml")
 }
 
 fn element(edition: Edition) -> &'static str {

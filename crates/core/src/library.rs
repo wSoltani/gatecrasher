@@ -384,6 +384,7 @@ pub(crate) mod fixtures {
                 write_method: WriteMethod::User,
                 launch_method: LaunchMethod::Direct,
                 launch_options: LaunchOptions::default(),
+                prefix: None,
             };
             fs::create_dir_all(game.default_config_dir()).unwrap();
             fs::write(game.default_mod_options(), "[Engine.XComModOptions]\r\n").unwrap();

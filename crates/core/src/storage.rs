@@ -472,12 +472,14 @@ impl Storage {
         let games = statement
             .query_map([], |row| {
                 let id = row.get(0)?;
+                let config_dir: PathBuf = row.get::<_, String>(4)?.into();
                 Ok(Game {
                     id,
                     store: column(row, 1, Store::parse)?,
                     edition: column(row, 2, Edition::parse)?,
                     root: row.get::<_, String>(3)?.into(),
-                    config_dir: row.get::<_, String>(4)?.into(),
+                    prefix: crate::wine::prefix_of(&config_dir),
+                    config_dir,
                     write_method: column(row, 5, WriteMethod::parse)?,
                     launch_method: column(row, 6, LaunchMethod::parse)?,
                     launch_options: from_json(&row.get::<_, String>(7)?),

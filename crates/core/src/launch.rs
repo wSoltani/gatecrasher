@@ -107,6 +107,9 @@ pub fn store_link(store: Store) -> Option<String> {
 }
 
 pub fn start(game: &Game) -> Result<Started> {
+    if game.prefix.is_some() {
+        return start_in_prefix(game);
+    }
     if let (LaunchMethod::Store, Some(link)) = (game.launch_method, store_link(game.store)) {
         return Ok(Started::Link(link));
     }
@@ -118,6 +121,54 @@ pub fn start(game: &Game) -> Result<Started> {
         .spawn()
         .map_err(Error::io("start", &exe))?;
     Ok(Started::Process)
+}
+
+/// A Windows copy on Linux only starts through the launcher that runs it under Wine: Steam
+/// for Proton, Heroic for Epic and GOG. Both take the arguments along.
+fn start_in_prefix(game: &Game) -> Result<Started> {
+    let arguments = arguments(&game.launch_options);
+    if game.store != Store::Steam {
+        return crate::heroic::launch_link(game.store, &arguments)
+            .map(Started::Link)
+            .ok_or_else(|| Error::Invalid("Start this copy from the launcher that installed it.".into()));
+    }
+    let Some(mut steam) = steam_command() else {
+        return Ok(Started::Link(format!("steam://rungameid/{STEAM_APP_ID}")));
+    };
+    for (name, _) in std::env::vars_os() {
+        if leaks_from_bundle(&name.to_string_lossy()) {
+            steam.env_remove(name);
+        }
+    }
+    steam.arg("-applaunch").arg(STEAM_APP_ID).args(arguments);
+    steam.spawn().map_err(Error::io("start", "steam"))?;
+    Ok(Started::Process)
+}
+
+/// Steam as installed, or as a Flatpak.
+fn steam_command() -> Option<Command> {
+    let on_path = |name: &str| {
+        std::env::var_os("PATH")
+            .is_some_and(|paths| std::env::split_paths(&paths).any(|folder| folder.join(name).is_file()))
+    };
+    if on_path("steam") {
+        Some(Command::new("steam"))
+    } else if on_path("flatpak")
+        && dirs::home_dir().is_some_and(|home| home.join(".var/app/com.valvesoftware.Steam").is_dir())
+    {
+        let mut flatpak = Command::new("flatpak");
+        flatpak.args(["run", "com.valvesoftware.Steam"]);
+        Some(flatpak)
+    } else {
+        None
+    }
+}
+
+/// Settings the AppImage sets for its own libraries, which would break a program started from it.
+fn leaks_from_bundle(name: &str) -> bool {
+    ["APPDIR", "APPIMAGE", "ARGV0", "OWD", "LD_LIBRARY_PATH", "LD_PRELOAD", "PYTHONHOME", "PERLLIB"]
+        .contains(&name)
+        || ["GTK_", "GDK_", "GIO_", "GSETTINGS_"].iter().any(|start| name.starts_with(start))
 }
 
 #[cfg(test)]
@@ -146,5 +197,22 @@ mod tests {
         assert!(
             matches!(start(&fake.game), Ok(Started::Link(link)) if link.starts_with("com.epicgames.launcher://"))
         );
+    }
+
+    #[test]
+    fn under_wine_heroic_starts_epic_and_gog_copies_with_the_arguments() {
+        let mut fake = FakeGame::new(Edition::Wotc);
+        fake.game.prefix = Some(fake.folder.path().join("pfx"));
+        fake.game.store = Store::Gog;
+        let link = format!("heroic://launch?appName={}&runner=gog&arg=-review", crate::game::GOG_PRODUCT_ID);
+        assert!(matches!(start(&fake.game), Ok(Started::Link(started)) if started.starts_with(&link)));
+        fake.game.store = Store::Other;
+        assert!(start(&fake.game).is_err());
+    }
+
+    #[test]
+    fn programs_started_from_the_app_image_lose_its_library_settings() {
+        assert!(leaks_from_bundle("LD_LIBRARY_PATH") && leaks_from_bundle("GDK_BACKEND"));
+        assert!(!leaks_from_bundle("HOME") && !leaks_from_bundle("XDG_DATA_DIRS"));
     }
 }

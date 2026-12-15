@@ -51,10 +51,11 @@ export function LaunchOptions() {
   const game = useGame();
   const { launchOptions: options, launchMethod: method } = game;
   const [extra, setExtra] = useState(options.extra);
-  const launcher = launcherName(game.store);
-  const epic = game.store === "epic";
+  const underWine = game.prefix !== null;
+  const launcher = underWine ? null : launcherName(game.store);
+  const epic = game.store === "epic" && !underWine;
   const gog = game.store === "gog";
-  const usable = epic || method === "direct";
+  const usable = epic || underWine || method === "direct";
   const toPaste = useQuery({
     queryKey: ["launch-line-to-paste", game.id, options],
     queryFn: () => call("launch_line_to_paste", { gameId: game.id }),

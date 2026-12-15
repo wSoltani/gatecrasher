@@ -205,6 +205,9 @@ impl App {
                 game.mod_options().file_name().unwrap_or_default().to_string_lossy(),
                 game.launch_method,
             );
+            if let Some(prefix) = &game.prefix {
+                report += &format!("  Wine prefix: {}\n", tidy(prefix));
+            }
             for root in &game.mod_roots {
                 report += &format!("  Mod folder: {} ({:?})\n", tidy(&root.path), root.kind);
             }

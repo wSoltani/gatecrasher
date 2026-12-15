@@ -69,7 +69,8 @@ impl App {
     /// somewhere Gatecrasher doesn't know.
     pub fn launch_line_to_paste(&self, game_id: i64) -> Result<Option<String>> {
         let game = self.storage.game(game_id)?;
-        let by_hand = game.store == Store::Epic && epic_settings(game.store).is_none();
+        let by_hand =
+            game.store == Store::Epic && game.prefix.is_none() && epic_settings(game.store).is_none();
         Ok(by_hand.then(|| launch::epic_arguments(&game.launch_options)))
     }
 
@@ -95,7 +96,7 @@ impl App {
             let game = self.storage.game(game_id)?;
             self.update_engine_ini(&game)?;
             self.tick_in_launcher(&game, &modlist::read_enabled(&game)?)?;
-            if let Some(settings) = epic_settings(game.store) {
+            if let Some(settings) = epic_settings(game.store).filter(|_| game.prefix.is_none()) {
                 epic::set_launch_arguments(&settings, &launch::epic_arguments(&game.launch_options))?;
             }
             self.storage.set_crash(game_id, None)?;
