@@ -8,7 +8,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { ErrorBlock, Progress } from "@/components/ui/surfaces";
 import { toast } from "@/components/ui/toast";
 import { errorText, fixDone, fixLabel, STEAM_TEXTURES } from "@/lib/copy";
-import { bytesOf } from "@/lib/format";
+import { bytesOf, storeName } from "@/lib/format";
 import { call, reportOf } from "@/lib/ipc";
 import type { ErrorReport, Fix } from "@/lib/types";
 
@@ -44,7 +44,7 @@ function Offer({ offer }: { offer: PatchOffer }) {
       onOpenChange={(open) => !open && !busy && close()}
       width={520}
       dismissible={false}
-      title="Patch this mod for Epic?"
+      title={`Patch this mod for ${storeName(game.store)}?`}
       description={offer.title}
       footer={
         <>

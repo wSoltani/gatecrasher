@@ -170,8 +170,9 @@ impl Game {
 
     /// Whether mods can expect the game's textures at other places than this copy keeps them.
     /// Mods are cooked against the Steam version; the Epic one arranges its texture files anew.
+    /// Whether GOG's match Steam's is unknown, and a copy whose textures match finds nothing.
     pub fn arranges_textures_anew(&self) -> bool {
-        self.store == Store::Epic
+        matches!(self.store, Store::Epic | Store::Gog)
     }
 
     /// Whether the Alien Hunters DLC, which the game knows as `DLC_2`, is installed.

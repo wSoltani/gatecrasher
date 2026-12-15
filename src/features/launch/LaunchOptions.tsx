@@ -54,6 +54,7 @@ export function LaunchOptions() {
   const underWine = game.prefix !== null;
   const launcher = underWine ? null : launcherName(game.store);
   const epic = game.store === "epic" && !underWine;
+  const gog = game.store === "gog";
   const usable = epic || underWine || method === "direct";
   const toPaste = useQuery({
     queryKey: ["launch-line-to-paste", game.id, options],
@@ -166,7 +167,10 @@ export function LaunchOptions() {
             onValueChange={(next) => save(next, options)}
           >
             <Radio value="direct" label="Start XCom2.exe directly" />
-            <Radio value="store" label={`Start through ${launcher}`} />
+            <Radio
+              value="store"
+              label={gog ? `Open XCOM 2 in ${launcher}` : `Start through ${launcher}`}
+            />
           </RadioGroup>
         </div>
       )}
