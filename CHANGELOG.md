@@ -3,6 +3,15 @@
 The release workflow publishes the notes under a version's heading, and the app shows them
 before it updates.
 
+## 1.0.0-beta.10
+
+Steam:
+
+- The Workshop tab has a box for a Workshop link or ID. Open in Steam opens that mod's page in the Steam client, where you can subscribe to it.
+- Browse the Workshop opens XCOM 2's Workshop in the Steam client. Mods you subscribe to show up when you click Rescan or switch back to Gatecrasher.
+- Workshop pages open in the Steam client instead of your browser. If Steam doesn't open them, your browser does.
+- In Checks, Find on Workshop opens the mod's page in Steam. Find all on Workshop no longer shows on Steam copies.
+
 ## 1.0.0-beta.9
 
 Linux and Steam Deck (experimental, not yet tested on a real machine):
