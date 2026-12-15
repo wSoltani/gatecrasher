@@ -58,6 +58,7 @@ export function useFinder(known: Game[]): Finder {
       root: games[0]?.root ?? "",
       editions: games.map((game) => game.edition),
       workshopDir: null,
+      prefix: games[0]?.prefix ?? null,
     })),
     ...(detected.data ?? []),
     ...added,

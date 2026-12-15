@@ -255,9 +255,17 @@ impl App {
 
     /// Epic starts the game through the game's own launcher, which turns on what is ticked there.
     fn tick_in_launcher(&self, game: &Game, names: &[String]) -> Result<()> {
-        match &self.launcher_list {
-            Some(file) if game.store == Store::Epic => launcher_list::write(file, game.edition, names),
+        match self.launcher_list_file(game) {
+            Some(file) if game.store == Store::Epic => launcher_list::write(&file, game.edition, names),
             _ => Ok(()),
+        }
+    }
+
+    /// Where the game's own launcher keeps its ticks for this copy: in its Wine prefix on Linux.
+    fn launcher_list_file(&self, game: &Game) -> Option<PathBuf> {
+        match &game.prefix {
+            Some(prefix) => Some(launcher_list::file_in(&crate::wine::app_data(prefix))),
+            None => self.launcher_list.clone(),
         }
     }
 
@@ -303,6 +311,20 @@ pub(crate) mod testing {
             let mut fake = FakeGame::new(edition);
             fake.game.store = Store::Epic;
             Self::of(fake)
+        }
+
+        /// A Windows copy that runs in a Wine prefix on Linux.
+        pub fn in_prefix(store: Store, edition: Edition) -> Self {
+            let mut fake = FakeGame::new(edition);
+            let prefix = fake.folder.path().join("pfx");
+            let my_games = crate::wine::my_games(&prefix);
+            fs::create_dir_all(&my_games).unwrap();
+            fake.game.store = store;
+            fake.game.config_dir = edition.user_config_dir(store, &my_games);
+            fs::create_dir_all(&fake.game.config_dir).unwrap();
+            let bench = Self::of(fake);
+            assert_eq!(bench.game.prefix, Some(prefix));
+            bench
         }
 
         /// A game whose mods have their Workshop pages read by `read_page`.
@@ -359,7 +381,7 @@ pub(crate) mod testing {
 
         /// What the game's own launcher has ticked, as its file says it.
         pub fn ticked_in_launcher(&self) -> Option<String> {
-            fs::read_to_string(self.app.launcher_list.as_ref()?).ok()
+            fs::read_to_string(self.app.launcher_list_file(&self.game)?).ok()
         }
     }
 }

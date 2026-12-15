@@ -294,7 +294,7 @@ export const WORKSHOP_PROBLEMS: Record<WorkshopProblem, string> = {
 export function errorText(report: ErrorReport): string {
   switch (report.kind) {
     case "accessDenied":
-      return `Windows wouldn’t let Gatecrasher change ${report.subject ?? "that file"}. Close programs using it, or check that it isn’t read-only.`;
+      return `Gatecrasher wasn’t allowed to change ${report.subject ?? "that file"}. Close programs using it, or check that it isn’t read-only.`;
     case "gameRunning":
       return "XCOM 2 is running. Close the game, then try again.";
     case "archive":

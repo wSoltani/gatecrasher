@@ -141,6 +141,8 @@ pub struct Game {
     pub write_method: WriteMethod,
     pub launch_method: LaunchMethod,
     pub launch_options: LaunchOptions,
+    /// The Wine prefix this Windows copy runs in on Linux, going by where its settings are.
+    pub prefix: Option<PathBuf>,
 }
 
 impl Game {

@@ -348,6 +348,7 @@ function game(id: number, store: Game["store"], edition: Game["edition"], root: 
     writeMethod: "user",
     launchMethod: "direct",
     launchOptions: { flags: ["-review", "-noRedScreens"], language: null, extra: "" },
+    prefix: null,
   };
 }
 
@@ -837,18 +838,25 @@ const handlers: Handlers = {
   detect_installs: async () => {
     await wait(900);
     return [
-      { store: "epic", root: "C:\\Games\\XCOM2", editions: ["base", "wotc"], workshopDir: null },
+      {
+        store: "epic",
+        root: "C:\\Games\\XCOM2",
+        editions: ["base", "wotc"],
+        workshopDir: null,
+        prefix: null,
+      },
       {
         store: "steam",
         root: "D:\\SteamLibrary\\steamapps\\common\\XCOM 2",
         editions: ["base", "wotc"],
         workshopDir: "D:\\SteamLibrary\\steamapps\\workshop\\content\\268500",
+        prefix: null,
       },
     ];
   },
   inspect_game_folder: ({ folder }) =>
     folder.toLowerCase().includes("xcom")
-      ? { store: "other", root: folder, editions: ["wotc"], workshopDir: null }
+      ? { store: "other", root: folder, editions: ["wotc"], workshopDir: null, prefix: null }
       : fail("notAGameFolder", "no exe", folder),
   add_install: ({ install }) => {
     for (const edition of install.editions) {

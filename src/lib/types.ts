@@ -28,6 +28,8 @@ export interface Game {
   writeMethod: WriteMethod;
   launchMethod: LaunchMethod;
   launchOptions: LaunchOptions;
+  /** The Wine prefix a Windows copy runs in on Linux. */
+  prefix: string | null;
 }
 
 export interface Settings {
@@ -63,6 +65,7 @@ export interface FoundInstall {
   root: string;
   editions: Edition[];
   workshopDir: string | null;
+  prefix: string | null;
 }
 
 export type ErrorKind =

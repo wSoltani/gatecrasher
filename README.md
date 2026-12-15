@@ -3,7 +3,7 @@
 Gatecrasher is a mod manager for XCOM 2 and War of the Chosen. Unlike AML, it doesn't need Steam,
 so it works with Epic and GOG copies as well.
 
-[Download the latest release](https://github.com/wSoltani/gatecrasher/releases) (Windows, 64-bit, Beta)
+[Download the latest release](https://github.com/wSoltani/gatecrasher/releases) (Windows or Linux, 64-bit, Beta)
 
 <img src="docs/screenshot.png" alt="Gatecrasher's mod list, with on/off switches, two flagged problems and the selected mod's details on the right" width="100%" />
 
@@ -31,6 +31,13 @@ Grab `Gatecrasher_<version>_x64-setup.exe` from
 [Releases](https://github.com/wSoltani/gatecrasher/releases) and run it. The installer isn't
 code-signed, so SmartScreen may block it. Click "More info", then "Run anyway".
 
+On Linux and the Steam Deck (in Desktop Mode), grab `Gatecrasher_<version>_amd64.AppImage`,
+allow it to run as a program (right-click > Properties > Permissions, or `chmod +x`) and open
+it. It works with the Windows version of the game: Steam copies that run through Proton, and Epic
+or GOG copies installed with [Heroic](https://heroicgameslauncher.com). It starts the game
+through Steam or Heroic. Feral's native Linux version isn't supported. If the window stays blank,
+start it with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+
 On first launch it looks for the game in Steam, Epic and GOG. If it doesn't find yours, point it
 at the game folder.
 
@@ -43,9 +50,9 @@ paths or account names. Settings > Usage data turns it off and shows the report 
 
 ## Status
 
-Beta. I play on Epic and test every build there with War of the Chosen. Steam and GOG should work
-the same way, but nobody has tried them yet. If you own the game on either, a bug report would
-help a lot.
+Beta. I play on Epic and test every build there with War of the Chosen. Steam, GOG and Linux should work
+the same way, but nobody has tried them yet. If you play on any of them, a bug report would help
+a lot.
 
 ## Bug reports
 
@@ -63,7 +70,8 @@ pnpm install
 pnpm tauri build
 ```
 
-The installer ends up in `target/release/bundle/nsis`. Dev setup, checks and the release process
+The installer ends up in `target/release/bundle/nsis`. On Linux, `pnpm tauri build --bundles
+appimage` puts the AppImage in `target/release/bundle/appimage`. Dev setup, checks and the release process
 are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits and licence

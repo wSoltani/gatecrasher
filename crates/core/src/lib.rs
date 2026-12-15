@@ -8,6 +8,7 @@ pub mod epic_patch;
 pub mod error;
 pub mod game;
 pub mod github;
+pub mod heroic;
 pub mod ini;
 pub mod install;
 pub mod launch;
@@ -20,6 +21,7 @@ pub mod text;
 pub mod texture_cache;
 pub mod upk;
 pub mod usage;
+pub mod wine;
 pub mod workshop;
 
 pub use app::App;
