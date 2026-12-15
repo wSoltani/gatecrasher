@@ -3,6 +3,30 @@
 The release workflow publishes the notes under a version's heading, and the app shows them
 before it updates.
 
+## 1.0.0-beta.9
+
+Linux and Steam Deck (experimental, not yet tested on a real machine):
+
+- Gatecrasher runs on Linux as an AppImage that updates itself. It manages the Windows version of XCOM 2 running through Proton in Steam, or through Heroic for Epic and GOG copies. On a Steam Deck it runs in Desktop Mode.
+- Launch starts the game through Steam or Heroic with your launch options.
+- For a game added before its first start, Gatecrasher switches to its real settings folder once the game makes it.
+
+Mac (experimental, not yet tested on a real Mac):
+
+- Gatecrasher runs on a Mac and manages Feral's Mac version of XCOM 2 and War of the Chosen from Steam. It writes the mod list to the file Feral's version reads, and starts the game.
+- If Gatecrasher can't find where an edition keeps its mods, setup asks you to choose its xcomgame folder. You can change it later in Settings.
+- The app isn't notarized by Apple. The first time you open it, allow it under System Settings > Privacy & Security > Open Anyway.
+
+GOG:
+
+- GOG copies installed with the offline installer are found too.
+- The texture check runs on GOG copies. It finds nothing if their texture files match Steam's.
+- The GOG launch method reads "Open XCOM 2 in GOG Galaxy", which is what it does.
+
+Menus:
+
+- The highlighted item in menus and dropdowns is clearly visible in both themes.
+
 ## 1.0.0-beta.8
 
 Mods:
