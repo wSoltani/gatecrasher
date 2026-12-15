@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/cn";
 import { inTauri } from "@/lib/ipc";
+import { isMac } from "@/lib/platform";
 
 import { Mark } from "./Logo";
 
@@ -50,14 +51,18 @@ function Control({
   );
 }
 
-/** The window's own title bar: the app's name to drag the window by, and the window controls. */
+/** The window's own title bar: the app's name to drag the window by, and the window controls.
+ * On a Mac the system draws its own buttons at the left of the bar. */
 export function WindowBar() {
   const maximized = useMaximized();
   const appWindow = () => getCurrentWindow();
 
   return (
     <header className="relative z-[80] flex h-(--window-bar) shrink-0 border-b border-line bg-sidebar">
-      <div data-tauri-drag-region className="flex min-w-0 grow items-center gap-2 pl-[22px]">
+      <div
+        data-tauri-drag-region
+        className={cn("flex min-w-0 grow items-center gap-2", isMac ? "pl-[92px]" : "pl-[22px]")}
+      >
         <span className="pointer-events-none flex items-center gap-2">
           <Mark size={20} />
           <span className="font-display text-15 leading-none font-bold tracking-[0.01em] text-fg cap">
@@ -65,14 +70,18 @@ export function WindowBar() {
           </span>
         </span>
       </div>
-      <Control label="Minimize" icon={Minus} onClick={() => appWindow().minimize()} />
-      <Control
-        label={maximized ? "Restore" : "Maximize"}
-        icon={maximized ? CopySimple : Square}
-        flipped={maximized}
-        onClick={() => appWindow().toggleMaximize()}
-      />
-      <Control label="Close" icon={X} danger onClick={() => appWindow().close()} />
+      {!isMac && (
+        <>
+          <Control label="Minimize" icon={Minus} onClick={() => appWindow().minimize()} />
+          <Control
+            label={maximized ? "Restore" : "Maximize"}
+            icon={maximized ? CopySimple : Square}
+            flipped={maximized}
+            onClick={() => appWindow().toggleMaximize()}
+          />
+          <Control label="Close" icon={X} danger onClick={() => appWindow().close()} />
+        </>
+      )}
     </header>
   );
 }

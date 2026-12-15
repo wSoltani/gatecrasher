@@ -25,7 +25,7 @@ pub fn shown() -> Shown {
     let mut shown = Shown::Nothing;
     for process in system.processes().values() {
         let name = process.name();
-        if name.eq_ignore_ascii_case(EXE_NAME) {
+        if is_game(&name.to_string_lossy()) {
             return Shown::Game;
         }
         if name.to_string_lossy().to_lowercase().starts_with(GAME_LAUNCHER_PREFIX) {
@@ -33,6 +33,12 @@ pub fn shown() -> Shown {
         }
     }
     shown
+}
+
+/// `XCom2.exe`, or on a Mac Feral's `XCOM 2` and `XCOM 2 WotC` apps.
+fn is_game(name: &str) -> bool {
+    name.eq_ignore_ascii_case(EXE_NAME)
+        || (cfg!(target_os = "macos") && name.replace(' ', "").to_lowercase().starts_with("xcom2"))
 }
 
 pub fn is_running() -> bool {
@@ -114,6 +120,16 @@ pub fn start(game: &Game) -> Result<Started> {
         return Ok(Started::Link(link));
     }
     let exe = game.exe();
+    if exe.is_dir() {
+        Command::new("open")
+            .arg("-a")
+            .arg(&exe)
+            .arg("--args")
+            .args(arguments(&game.launch_options))
+            .spawn()
+            .map_err(Error::io("start", &exe))?;
+        return Ok(Started::Process);
+    }
     let folder = exe.parent().ok_or_else(|| Error::NotAGameFolder(game.root.clone()))?;
     Command::new(&exe)
         .args(arguments(&game.launch_options))

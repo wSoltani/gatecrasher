@@ -43,15 +43,35 @@ text_enum!(Edition { Base => "base", Wotc => "wotc" });
 impl Edition {
     pub const ALL: [Self; 2] = [Self::Base, Self::Wotc];
 
+    /// The folder that holds the game's `XComGame` folder.
     pub fn game_dir(self, root: &Path) -> PathBuf {
-        match self {
+        let windows = match self {
             Self::Base => root.to_owned(),
             Self::Wotc => root.join(WOTC_FOLDER),
+        };
+        if self.is_feral(root)
+            && let Some(folder) = crate::feral::data_dir(root, self)
+        {
+            return folder;
         }
+        windows
     }
 
+    /// The game itself: `XCom2.exe`, or the app on a Mac.
     pub fn exe(self, root: &Path) -> PathBuf {
-        self.game_dir(root).join("Binaries").join("Win64").join(EXE_NAME)
+        if self.is_feral(root) {
+            return root.join(crate::feral::app(self));
+        }
+        let windows = match self {
+            Self::Base => root.to_owned(),
+            Self::Wotc => root.join(WOTC_FOLDER),
+        };
+        windows.join("Binaries").join("Win64").join(EXE_NAME)
+    }
+
+    /// Whether this is Feral's Mac port of the game.
+    pub fn is_feral(self, root: &Path) -> bool {
+        cfg!(target_os = "macos") && root.join(crate::feral::app(self)).is_dir()
     }
 
     fn documents_folder(self) -> &'static str {
@@ -152,6 +172,10 @@ impl Game {
 
     pub fn exe(&self) -> PathBuf {
         self.edition.exe(&self.root)
+    }
+
+    pub fn is_feral(&self) -> bool {
+        self.edition.is_feral(&self.root)
     }
 
     pub fn default_config_dir(&self) -> PathBuf {

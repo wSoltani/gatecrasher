@@ -107,10 +107,20 @@ impl App {
                         .filter(|folder| folder.is_dir())
                         .map(|folder| ModRoot { path: folder.clone(), kind: RootKind::Workshop }),
                 );
-                let my_games = install.prefix.as_deref().map_or_else(game::my_games, crate::wine::my_games);
+                let feral = edition.is_feral(&found.root);
+                let my_games =
+                    match (&install.prefix, feral.then(|| crate::feral::my_games(*edition)).flatten()) {
+                        (Some(prefix), _) => crate::wine::my_games(prefix),
+                        (None, Some(feral)) => feral,
+                        (None, None) => game::my_games(),
+                    };
                 let config_dir = edition.user_config_dir(install.store, &my_games);
                 let mut game =
                     self.storage.add_game(install.store, *edition, &found.root, &config_dir, &roots)?;
+                if feral && game.write_method != WriteMethod::Default {
+                    game.write_method = WriteMethod::Default;
+                    self.storage.save_game(&game)?;
+                }
                 if let Some(arguments) = epic_arguments(install.store) {
                     game.launch_options.extra = arguments;
                     self.storage.save_game(&game)?;
@@ -128,7 +138,7 @@ impl App {
         let game = self.storage.game(game_id)?;
         Ok(Folders {
             game_dir: game.game_dir(),
-            exe_found: game.exe().is_file(),
+            exe_found: game.exe().exists(),
             config_dir_exists: game.config_dir.is_dir(),
             mod_roots: game
                 .mod_roots
@@ -299,6 +309,30 @@ mod tests {
             prefix.join("drive_c/users/steamuser/Documents/My Games/XCOM2 War of the Chosen/XComGame/Config")
         );
         assert_eq!(games[0].prefix, Some(prefix));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_feral_mac_copy_uses_its_data_folder_and_application_support() {
+        let bench = Bench::new(Edition::Wotc);
+        let root = bench.fake.folder.path().join("steamapps/common/XCOM 2");
+        for (app, data) in [("XCOM 2.app", "XCOM2Data"), ("XCOM 2 WotC.app", "XCOM2WotCData")] {
+            fs::create_dir_all(root.join(app).join("Contents/MacOS")).unwrap();
+            fs::create_dir_all(root.join(data).join("xcomgame/config")).unwrap();
+            fs::create_dir_all(root.join(data).join("xcomgame/mods")).unwrap();
+            fs::write(root.join(data).join("xcomgame/config/defaultmodoptions.ini"), "").unwrap();
+        }
+        let install = detect::inspect_folder(&root).unwrap();
+        assert_eq!(install.editions, [Edition::Base, Edition::Wotc]);
+        let games = bench.app.add_install(&install).unwrap();
+        let wotc = games.iter().find(|game| game.edition == Edition::Wotc).unwrap();
+        assert_eq!(wotc.game_dir(), root.join("XCOM2WotCData"));
+        assert!(wotc.default_mods_dir().is_dir());
+        assert!(wotc.config_dir.ends_with(
+            "Feral Interactive/XCOM 2 WotC/VFS/Local/my games/XCOM2 War of the Chosen/XComGame/Config"
+        ));
+        assert_eq!(wotc.write_method, WriteMethod::Default);
+        assert!(wotc.default_mod_options().is_file());
     }
 
     #[test]

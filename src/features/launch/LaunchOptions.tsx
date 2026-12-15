@@ -13,6 +13,7 @@ import { toast } from "@/components/ui/toast";
 import { launcherName, storeName } from "@/lib/format";
 import { call } from "@/lib/ipc";
 import type { LaunchMethod, LaunchOptions as Options } from "@/lib/types";
+import { gameProgram } from "@/lib/platform";
 
 const FLAGS = [
   ["Skip startup movies", "-noStartUpMovies"],
@@ -99,7 +100,7 @@ export function LaunchOptions() {
     ? "These apply from the next launch. Epic always starts the game with Review mode and No red screens on."
     : usable
       ? "These apply from the next launch."
-      : `${launcher} starts the game with its own options. To use these, start XCom2.exe directly.`;
+      : `${launcher} starts the game with its own options. To use these, start ${gameProgram} directly.`;
 
   const copyLine = (line: string) =>
     navigator.clipboard
@@ -166,7 +167,7 @@ export function LaunchOptions() {
             value={method}
             onValueChange={(next) => save(next, options)}
           >
-            <Radio value="direct" label="Start XCom2.exe directly" />
+            <Radio value="direct" label={`Start ${gameProgram} directly`} />
             <Radio
               value="store"
               label={gog ? `Open XCOM 2 in ${launcher}` : `Start through ${launcher}`}

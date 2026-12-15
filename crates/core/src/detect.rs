@@ -25,6 +25,7 @@ pub fn detect() -> Vec<FoundInstall> {
     let mut found: Vec<FoundInstall> = Vec::new();
     let heroic = crate::heroic::installs()
         .into_iter()
+        .filter(|_| cfg!(target_os = "linux"))
         .filter_map(|install| Some(with_prefix(install_at(install.store, install.root)?, install.prefix)));
     for install in steam::installs().into_iter().chain(epic::installs()).chain(gog::installs()).chain(heroic)
     {
@@ -43,8 +44,8 @@ pub fn inspect_folder(picked: &Path) -> Result<FoundInstall> {
         .ok_or_else(|| Error::NotAGameFolder(picked.to_owned()))?;
     let inside_wotc = hit.file_name().is_some_and(|name| name.eq_ignore_ascii_case(WOTC_FOLDER));
     let root = hit.parent().filter(|_| inside_wotc).unwrap_or(hit);
-    if let Some(heroic) = crate::heroic::installs().into_iter().find(|install| same_path(&install.root, root))
-    {
+    let heroic = if cfg!(target_os = "linux") { crate::heroic::installs() } else { Vec::new() };
+    if let Some(heroic) = heroic.into_iter().find(|install| same_path(&install.root, root)) {
         let found = install_at(heroic.store, root.to_owned())
             .ok_or_else(|| Error::NotAGameFolder(root.to_owned()))?;
         return Ok(with_prefix(found, heroic.prefix));
@@ -66,16 +67,16 @@ fn install_at(store: Store, root: PathBuf) -> Option<FoundInstall> {
     (!editions.is_empty()).then_some(FoundInstall { store, root, editions, workshop_dir, prefix })
 }
 
-/// Heroic's prefix for a game it installed. Heroic only runs on Linux and macOS.
+/// Heroic's prefix for a game it installed on Linux.
 fn with_prefix(mut found: FoundInstall, prefix: Option<PathBuf>) -> FoundInstall {
-    if !cfg!(windows) {
+    if cfg!(target_os = "linux") {
         found.prefix = prefix;
     }
     found
 }
 
 fn editions(root: &Path) -> Vec<Edition> {
-    Edition::ALL.into_iter().filter(|edition| edition.exe(root).is_file()).collect()
+    Edition::ALL.into_iter().filter(|edition| edition.exe(root).exists()).collect()
 }
 
 fn guess_store(root: &Path) -> Store {
@@ -175,18 +176,20 @@ mod steam {
         .collect()
     }
 
-    /// Steam's folder, as a regular install, a Steam Deck and the Flatpak keep it.
+    /// Steam's folder, as a Mac, a regular Linux install, a Steam Deck and the Flatpak keep it.
     #[cfg(not(windows))]
     fn steam_dirs() -> Vec<PathBuf> {
         let Some(home) = dirs::home_dir() else { return Vec::new() };
-        let mut found: Vec<PathBuf> = Vec::new();
-        for candidate in [
+        let in_home = [
             ".local/share/Steam",
             ".steam/steam",
             ".steam/root",
             ".var/app/com.valvesoftware.Steam/.local/share/Steam",
-        ] {
-            let Ok(folder) = home.join(candidate).canonicalize() else { continue };
+        ]
+        .map(|candidate| home.join(candidate));
+        let mut found: Vec<PathBuf> = Vec::new();
+        for candidate in dirs::data_dir().map(|data| data.join("Steam")).into_iter().chain(in_home) {
+            let Ok(folder) = candidate.canonicalize() else { continue };
             if folder.join("steamapps").is_dir() && !found.contains(&folder) {
                 found.push(folder);
             }
@@ -196,7 +199,7 @@ mod steam {
 
     /// The prefix Proton runs the game in, kept beside the game in the same Steam library.
     pub fn prefix_for(root: &Path) -> Option<PathBuf> {
-        if cfg!(windows) {
+        if !cfg!(target_os = "linux") {
             return None;
         }
         let steamapps = root
@@ -318,7 +321,7 @@ mod tests {
         assert_eq!(found.store, Store::Steam);
         assert_eq!(found.workshop_dir, Some(folder.path().join("steamapps/workshop/content/268500")));
         let proton = folder.path().join("steamapps/compatdata/268500/pfx");
-        assert_eq!(found.prefix, if cfg!(windows) { None } else { Some(proton) });
+        assert_eq!(found.prefix, if cfg!(target_os = "linux") { Some(proton) } else { None });
     }
 
     #[test]

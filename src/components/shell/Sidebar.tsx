@@ -15,6 +15,7 @@ import { useLibrary } from "@/app/library";
 import { useUi } from "@/app/store";
 import { Count, Kbd } from "@/components/ui/badges";
 import { cn } from "@/lib/cn";
+import { isMac } from "@/lib/platform";
 
 import { GameSwitch } from "./GameSwitch";
 
@@ -98,7 +99,7 @@ export function Sidebar() {
       >
         <MagnifyingGlass size={16} className="shrink-0" />
         <span className="grow text-left cap">Search or jump</span>
-        <Kbd>Ctrl K</Kbd>
+        <Kbd>{isMac ? "⌘ K" : "Ctrl K"}</Kbd>
       </button>
     </aside>
   );

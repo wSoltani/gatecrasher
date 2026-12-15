@@ -12,6 +12,7 @@ import { errorText } from "@/lib/copy";
 import { editionName, plural, storeName } from "@/lib/format";
 import { call, files, reportOf } from "@/lib/ipc";
 import type { Folders, Game, RootKind } from "@/lib/types";
+import { isMac } from "@/lib/platform";
 
 export const foldersKey = (gameId: number) => ["folders", gameId] as const;
 
@@ -159,7 +160,11 @@ export function GameFolders({ game, collapsible = false, actions }: GameFoldersP
           <FolderRow
             label="Game folder"
             path={data.gameDir}
-            note={!data.exeFound && <Missing>XCom2.exe isn’t in it</Missing>}
+            note={
+              !data.exeFound && (
+                <Missing>{isMac ? "The XCOM 2 app isn’t in it" : "XCom2.exe isn’t in it"}</Missing>
+              )
+            }
           />
           {data.modRoots.map((root) => (
             <FolderRow
