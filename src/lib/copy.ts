@@ -140,7 +140,7 @@ export function fixDone(fix: Fix, finding: Pick<Finding, "target">): string {
     case "epicPatch":
       return EPIC_PATCHED;
     case "patchTextures":
-      return `Patched ${fix.title} for Epic`;
+      return `Patched the textures of ${fix.title}`;
     case "installCore":
     case "find":
     case "workshop":
@@ -164,7 +164,7 @@ function unreadDetail(mod: Mod): string {
 
 /** Why a mod built for Steam's texture files needs a patch, and what the patch does. */
 export const STEAM_TEXTURES =
-  "The Epic version keeps the same textures at other places, so the game stops when this mod loads one. Gatecrasher corrects the mod from your game’s own files. The patched files take more disk space.";
+  "Your copy of the game keeps the same textures at other places, so the game stops when this mod loads one. Gatecrasher corrects the mod from your game’s own files. The patched files take more disk space.";
 
 export const CHECK_TITLES: Record<Check, string> = {
   epicPatch: "Epic patch",
@@ -262,7 +262,7 @@ export function changeText(change: Change): string {
     case "epicPatched":
       return EPIC_PATCHED;
     case "texturesPatched":
-      return `Patched ${countOrName(change.mods)} for Epic`;
+      return `Patched the textures of ${countOrName(change.mods)}`;
     case "duplicateResolved":
       return `Kept one copy of ${change.kept}`;
     case "configSaved":
@@ -316,7 +316,7 @@ export function errorText(report: ErrorReport): string {
     case "invalid":
       return report.subject ?? report.message;
     case "epicPatchGame":
-      return "Gatecrasher couldn’t read the game’s own files to make the Epic patch. Verify the game in the Epic Games Launcher, then try again.";
+      return "Gatecrasher couldn’t read the game’s own files to make the patch. Verify the game in the Epic Games Launcher or GOG Galaxy, then try again.";
     case "epicPatchHighlander":
       return "This Community Highlander doesn’t fit Gatecrasher’s Epic patch. Install the Highlander again, or check for a Gatecrasher update.";
     case "io":

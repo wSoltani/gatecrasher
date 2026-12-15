@@ -7,6 +7,7 @@ import { useUi } from "@/app/store";
 import { Button } from "@/components/ui/button";
 import { Bar } from "@/components/ui/surfaces";
 import { nameOf } from "@/lib/copy";
+import { storeName } from "@/lib/format";
 import { call } from "@/lib/ipc";
 
 export function GameBars() {
@@ -87,7 +88,7 @@ export function GameBars() {
           XCOM 2 closed with an error from <strong className="font-semibold">{culpritName}</strong>.
         </>
       ) : crash.cause === "steamTextures" ? (
-        "XCOM 2 closed while reading the game’s textures. On Epic, a mod built for the Steam version can cause this."
+        `XCOM 2 closed while reading the game’s textures. On ${storeName(game.store)}, a mod built for the Steam version can cause this.`
       ) : (
         "XCOM 2 closed with an error. The log doesn’t say which mod caused it."
       )}
