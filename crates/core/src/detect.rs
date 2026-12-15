@@ -199,6 +199,8 @@ mod epic {
 mod gog {
     use super::*;
 
+    /// Galaxy lists its games under `GOG.com\Games`. The offline installer may not, but like
+    /// every installer it leaves an uninstall entry that names the folder.
     #[cfg(windows)]
     pub fn installs() -> Vec<FoundInstall> {
         use winreg::RegKey;
@@ -206,14 +208,23 @@ mod gog {
 
         use crate::game::GOG_PRODUCT_ID;
 
-        [r"SOFTWARE\WOW6432Node\GOG.com\Games", r"SOFTWARE\GOG.com\Games"]
+        let read = |key: String, value: &str| {
+            RegKey::predef(HKEY_LOCAL_MACHINE)
+                .open_subkey(key)
+                .and_then(|key| key.get_value::<String, _>(value))
+                .ok()
+        };
+        let galaxy = [r"SOFTWARE\WOW6432Node\GOG.com\Games", r"SOFTWARE\GOG.com\Games"]
+            .map(|games| read(format!(r"{games}\{GOG_PRODUCT_ID}"), "path"));
+        let uninstall = [
+            r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+        ]
+        .map(|entries| read(format!(r"{entries}\{GOG_PRODUCT_ID}_is1"), "InstallLocation"));
+        galaxy
             .into_iter()
-            .filter_map(|games| {
-                RegKey::predef(HKEY_LOCAL_MACHINE)
-                    .open_subkey(format!(r"{games}\{GOG_PRODUCT_ID}"))
-                    .and_then(|key| key.get_value::<String, _>("path"))
-                    .ok()
-            })
+            .chain(uninstall)
+            .flatten()
             .filter_map(|path| install_at(Store::Gog, PathBuf::from(path)))
             .collect()
     }

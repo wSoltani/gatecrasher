@@ -224,7 +224,7 @@ Stack: Address = 0x387a5d3c (filename not found) [in D:\\Games\\XCom2.exe]
     }
 
     #[test]
-    fn a_texture_read_failure_is_only_put_down_to_steam_textures_on_epic() {
+    fn a_texture_read_failure_is_not_put_down_to_steam_textures_on_steam() {
         let (fake, mods) = session(Store::Steam, LONG_WAR, &[]);
         assert_eq!(read(&fake, &mods).unwrap().cause, None);
     }

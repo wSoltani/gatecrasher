@@ -99,6 +99,8 @@ pub fn store_link(store: Store) -> Option<String> {
         Store::Epic => {
             Some(format!("com.epicgames.launcher://apps/{EPIC_APP_NAME}?action=launch&silent=true"))
         }
+        // Opens the game's page, where the player picks the edition. War of the Chosen is a DLC
+        // product on GOG, so Galaxy's own run command may start the base game.
         Store::Gog => Some(format!("goggalaxy://openGameView/{}", crate::game::GOG_PRODUCT_ID)),
         Store::Other => None,
     }
