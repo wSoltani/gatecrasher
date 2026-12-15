@@ -52,6 +52,15 @@ fn corrected_config_dir(game: &Game, my_games: &Path) -> Option<PathBuf> {
     (own != shared && game.config_dir == shared && own.is_dir()).then_some(own)
 }
 
+/// Where a Windows copy under Wine really keeps its settings, once the game has made them. Before
+/// its first start the prefix has no user folder yet, so Proton's `steamuser` was assumed; plain
+/// Wine names that folder after the Linux user instead.
+fn corrected_wine_config_dir(game: &Game) -> Option<PathBuf> {
+    let prefix = game.prefix.as_deref()?;
+    let real = game.edition.user_config_dir(game.store, &crate::wine::my_games(prefix));
+    (!game.config_dir.is_dir() && real != game.config_dir && real.is_dir()).then_some(real)
+}
+
 /// What the user already has Epic pass to the game, so taking over its launch options loses nothing.
 fn epic_arguments(store: Store) -> Option<String> {
     let settings = epic::settings_file().filter(|_| store == Store::Epic)?;
@@ -66,12 +75,25 @@ impl App {
     pub(super) fn correct_config_dirs(&self, my_games: &Path) -> Result<()> {
         for mut game in self.storage.games()? {
             let my_games = game.prefix.as_deref().map_or_else(|| my_games.to_owned(), crate::wine::my_games);
-            if let Some(folder) = corrected_config_dir(&game, &my_games) {
+            if let Some(folder) =
+                corrected_config_dir(&game, &my_games).or_else(|| corrected_wine_config_dir(&game))
+            {
                 game.config_dir = folder;
                 self.storage.save_game(&game)?;
             }
         }
         Ok(())
+    }
+
+    /// A stored game, with its settings folder moved to the real one if the game made it in
+    /// another user folder of its Wine prefix than the one assumed.
+    pub(super) fn settled_game(&self, game_id: i64) -> Result<Game> {
+        let mut game = self.storage.game(game_id)?;
+        if let Some(folder) = corrected_wine_config_dir(&game) {
+            game.config_dir = folder;
+            self.storage.save_game(&game)?;
+        }
+        Ok(game)
     }
 
     /// How many mods each game has, for the game switcher.
@@ -153,7 +175,7 @@ impl App {
     }
 
     pub fn folders(&self, game_id: i64) -> Result<Folders> {
-        let game = self.storage.game(game_id)?;
+        let game = self.settled_game(game_id)?;
         Ok(Folders {
             game_dir: if game.data_dir.is_some() { game.root.clone() } else { game.game_dir() },
             exe_found: game.exe().exists(),
@@ -334,6 +356,24 @@ mod tests {
         assert_eq!(games.len(), 1);
         assert_eq!(games[0].id, bench.game.id);
         assert_eq!(bench.app.games().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_wine_copy_moves_to_the_settings_folder_the_game_made() {
+        let bench = Bench::new(Edition::Wotc);
+        bench.app.remove_game(bench.game.id).unwrap();
+        let prefix = bench.fake.folder.path().join("Games/Heroic/Prefixes/XCOM 2");
+        fs::create_dir_all(prefix.join("drive_c/users/Public/Documents")).unwrap();
+        let mut install = detect::inspect_folder(&bench.game.root).unwrap();
+        install.store = Store::Gog;
+        install.prefix = Some(prefix.clone());
+        let game = bench.app.add_install(&install).unwrap().remove(0);
+        assert!(game.config_dir.starts_with(prefix.join("drive_c/users/steamuser")));
+
+        let real = prefix.join("drive_c/users/me/Documents/My Games/XCOM2 War of the Chosen/XComGame/Config");
+        fs::create_dir_all(&real).unwrap();
+        assert_eq!(bench.app.folders(game.id).unwrap().config_dir, real);
+        assert_eq!(bench.app.games().unwrap()[0].config_dir, real);
     }
 
     #[test]
