@@ -20,9 +20,13 @@ export function useModActions() {
     [],
   );
 
-  const openWorkshop = useCallback((mod: Mod) => {
-    if (mod.workshopId !== null) openWorkshopPage(mod.workshopId).catch(showError);
-  }, []);
+  const steam = game.store === "steam";
+  const openWorkshop = useCallback(
+    (mod: Mod) => {
+      if (mod.workshopId !== null) openWorkshopPage(mod.workshopId, steam).catch(showError);
+    },
+    [steam],
+  );
 
   const reinstall = useCallback(
     async (mod: Mod) => {

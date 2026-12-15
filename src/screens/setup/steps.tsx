@@ -561,4 +561,4 @@ export const describeFound = (finder: Finder) =>
     ? "Looking in Steam, Epic and GOG."
     : finder.installs.length === 0
       ? "Looked in Steam, Epic and GOG."
-      : `Found ${plural(finder.installs.length, "install")}. Gatecrasher sets up each one.`;
+      : `Found ${plural(finder.installs.length, "install")}.`;

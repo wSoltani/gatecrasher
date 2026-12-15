@@ -177,7 +177,10 @@ function Results({ library }: { library: Library }) {
               key={check}
               name={CHECK_TITLES[check]}
               count={found.length}
-              action={check === "missingRequired" && <FindAllButton findings={found} />}
+              action={
+                check === "missingRequired" &&
+                game.store !== "steam" && <FindAllButton findings={found} />
+              }
             >
               {found.map((finding) => (
                 <FindingCard

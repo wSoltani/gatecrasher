@@ -58,6 +58,18 @@ pub fn page_url(workshop_id: u64) -> String {
     format!("https://steamcommunity.com/sharedfiles/filedetails/?id={workshop_id}")
 }
 
+pub fn browse_url() -> String {
+    format!("https://steamcommunity.com/app/{STEAM_APP_ID}/workshop/")
+}
+
+/// The same page in the Steam client, where Subscribe works without signing in to a browser.
+pub fn in_steam_client(web_url: &str, workshop_id: Option<u64>) -> String {
+    match workshop_id {
+        Some(id) => format!("steam://url/CommunityFilePage/{id}"),
+        None => format!("steam://openurl/{web_url}"),
+    }
+}
+
 pub fn search_url(name: &str) -> String {
     let query: String =
         name.bytes()
@@ -198,6 +210,18 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn steam_client_links() {
+        assert_eq!(
+            in_steam_client(&page_url(1134256495), Some(1134256495)),
+            "steam://url/CommunityFilePage/1134256495"
+        );
+        assert_eq!(
+            in_steam_client(&browse_url(), None),
+            "steam://openurl/https://steamcommunity.com/app/268500/workshop/"
+        );
+    }
 
     #[test]
     fn accepts_links_and_ids_only() {
