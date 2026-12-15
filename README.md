@@ -63,7 +63,7 @@ for word.
 
 Gatecrasher is in beta. I play on Epic with War of the Chosen and test every build there. Steam,
 GOG, Linux and Mac are supported but untested, so if you play on one of them and something
-breaks, please open an issue.
+is broken, please open an issue.
 
 ## Bug reports
 
