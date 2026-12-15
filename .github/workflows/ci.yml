@@ -77,27 +77,3 @@ jobs:
       - run: cargo test -p gatecrasher-core
 
   # TEMPORARY: proves the Mac release build on this PR. Remove before merging.
-  mac-app:
-    name: Mac app build (temporary)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: lts/*
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri signer generate -w "$RUNNER_TEMP/key" --ci -p ""
-      - run: |
-          export TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
-          pnpm tauri build --target universal-apple-darwin --bundles app,dmg
-      - run: ls -la target/universal-apple-darwin/release/bundle/macos target/universal-apple-darwin/release/bundle/dmg
-      - run: codesign -dv target/universal-apple-darwin/release/bundle/macos/Gatecrasher.app 2>&1 | head -5
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mac-app-check
-          path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
