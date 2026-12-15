@@ -7,9 +7,7 @@ use serde::Serialize;
 use super::App;
 use crate::detect::{self, FoundInstall};
 use crate::error::{Error, ErrorReport, Result};
-use crate::game::{
-    self, Edition, Game, LaunchMethod, LaunchOptions, ModRoot, RootKind, Store, WriteMethod, default_mods_dir,
-};
+use crate::game::{self, Edition, Game, LaunchMethod, LaunchOptions, ModRoot, RootKind, Store, WriteMethod};
 use crate::{epic, library, modlist};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -25,6 +23,9 @@ pub struct RootStatus {
 pub struct Folders {
     pub game_dir: PathBuf,
     pub exe_found: bool,
+    /// The Mac version's game data folder, which holds its `xcomgame` folder.
+    pub data_dir: Option<PathBuf>,
+    pub data_dir_found: bool,
     pub config_dir: PathBuf,
     pub config_dir_exists: bool,
     pub mod_roots: Vec<RootStatus>,
@@ -91,15 +92,31 @@ impl App {
         detect::inspect_folder(folder)
     }
 
-    /// Stores one game per edition found in the install.
+    /// Stores one game per edition found in the install. Each edition of Feral's Mac port needs
+    /// its data folder, found by detection or chosen by the person; none is ever guessed.
     pub fn add_install(&self, install: &FoundInstall) -> Result<Vec<Game>> {
         let found = detect::inspect_folder(&install.root)?;
-        found
+        let data_dirs = found
             .editions
             .iter()
-            .map(|edition| {
-                let mut roots =
-                    vec![ModRoot { path: default_mods_dir(&found.root, *edition), kind: RootKind::Default }];
+            .map(|&edition| {
+                if !edition.is_feral(&found.root) {
+                    return Ok((edition, None));
+                }
+                let folder = match install.data_dirs.get(&edition) {
+                    Some(chosen) => crate::feral::check_data_dir(chosen)?,
+                    None => found.data_dirs.get(&edition).cloned().ok_or_else(|| {
+                        Error::Invalid(format!("Choose where {} keeps its game data first.", edition.name()))
+                    })?,
+                };
+                Ok((edition, Some(folder)))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        data_dirs
+            .into_iter()
+            .map(|(edition, data_dir)| {
+                let game_dir = data_dir.clone().unwrap_or_else(|| edition.game_dir(&found.root));
+                let mut roots = vec![ModRoot { path: game::mods_dir_in(&game_dir), kind: RootKind::Default }];
                 roots.extend(
                     found
                         .workshop_dir
@@ -107,10 +124,21 @@ impl App {
                         .filter(|folder| folder.is_dir())
                         .map(|folder| ModRoot { path: folder.clone(), kind: RootKind::Workshop }),
                 );
-                let my_games = install.prefix.as_deref().map_or_else(game::my_games, crate::wine::my_games);
+                let feral = data_dir.is_some();
+                let my_games =
+                    match (&install.prefix, feral.then(|| crate::feral::my_games(edition)).flatten()) {
+                        (Some(prefix), _) => crate::wine::my_games(prefix),
+                        (None, Some(feral)) => feral,
+                        (None, None) => game::my_games(),
+                    };
                 let config_dir = edition.user_config_dir(install.store, &my_games);
                 let mut game =
-                    self.storage.add_game(install.store, *edition, &found.root, &config_dir, &roots)?;
+                    self.storage.add_game(install.store, edition, &found.root, &config_dir, &roots)?;
+                if feral && game.data_dir.is_none() {
+                    game.data_dir = data_dir;
+                    game.write_method = WriteMethod::Default;
+                    self.storage.save_game(&game)?;
+                }
                 if let Some(arguments) = epic_arguments(install.store) {
                     game.launch_options.extra = arguments;
                     self.storage.save_game(&game)?;
@@ -127,8 +155,10 @@ impl App {
     pub fn folders(&self, game_id: i64) -> Result<Folders> {
         let game = self.storage.game(game_id)?;
         Ok(Folders {
-            game_dir: game.game_dir(),
-            exe_found: game.exe().is_file(),
+            game_dir: if game.data_dir.is_some() { game.root.clone() } else { game.game_dir() },
+            exe_found: game.exe().exists(),
+            data_dir_found: game.data_dir.is_some() && game.default_mod_options().is_file(),
+            data_dir: game.data_dir.clone(),
             config_dir_exists: game.config_dir.is_dir(),
             mod_roots: game
                 .mod_roots
@@ -149,6 +179,29 @@ impl App {
         change(&mut game)?;
         self.storage.save_game(&game)?;
         Ok(game)
+    }
+
+    /// Checks a folder chosen as an edition's game data folder in Feral's Mac port.
+    pub fn inspect_data_folder(&self, folder: &Path) -> Result<PathBuf> {
+        crate::feral::check_data_dir(folder)
+    }
+
+    /// Points a Mac game at another data folder, and its own Mods folder with it.
+    pub fn set_data_dir(&self, game_id: i64, folder: &Path) -> Result<Game> {
+        let folder = crate::feral::check_data_dir(folder)?;
+        self.change_game(game_id, |game| {
+            if game.data_dir.is_none() {
+                return Err(Error::Invalid(
+                    "Only the Mac version keeps its game data in a separate folder.".into(),
+                ));
+            }
+            let mods = game::mods_dir_in(&folder);
+            for root in game.mod_roots.iter_mut().filter(|root| root.kind == RootKind::Default) {
+                root.path = mods.clone();
+            }
+            game.data_dir = Some(folder);
+            Ok(())
+        })
     }
 
     pub fn set_config_dir(&self, game_id: i64, folder: &Path) -> Result<Game> {
@@ -274,6 +327,8 @@ mod tests {
             editions: vec![],
             workshop_dir: None,
             prefix: None,
+            data_dirs: Default::default(),
+            missing_data: vec![],
         };
         let games = bench.app.add_install(&install).unwrap();
         assert_eq!(games.len(), 1);
@@ -292,6 +347,8 @@ mod tests {
             editions: vec![],
             workshop_dir: None,
             prefix: Some(prefix.clone()),
+            data_dirs: Default::default(),
+            missing_data: vec![],
         };
         let games = bench.app.add_install(&install).unwrap();
         assert_eq!(
@@ -299,6 +356,56 @@ mod tests {
             prefix.join("drive_c/users/steamuser/Documents/My Games/XCOM2 War of the Chosen/XComGame/Config")
         );
         assert_eq!(games[0].prefix, Some(prefix));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_feral_mac_copy_uses_its_data_folder_and_application_support() {
+        let bench = Bench::new(Edition::Wotc);
+        let root = bench.fake.folder.path().join("steamapps/common/XCOM 2");
+        for (app, data) in [("XCOM 2.app", "XCOM2Data"), ("XCOM 2 WotC.app", "XCOM2WotCData")] {
+            fs::create_dir_all(root.join(app).join("Contents/MacOS")).unwrap();
+            fs::create_dir_all(root.join(data).join("xcomgame/config")).unwrap();
+            fs::create_dir_all(root.join(data).join("xcomgame/mods")).unwrap();
+            fs::write(root.join(data).join("xcomgame/config/defaultmodoptions.ini"), "").unwrap();
+        }
+        let install = detect::inspect_folder(&root).unwrap();
+        assert_eq!(install.editions, [Edition::Base, Edition::Wotc]);
+        let games = bench.app.add_install(&install).unwrap();
+        let wotc = games.iter().find(|game| game.edition == Edition::Wotc).unwrap();
+        assert_eq!(wotc.game_dir(), root.join("XCOM2WotCData"));
+        assert!(wotc.default_mods_dir().is_dir());
+        assert!(wotc.config_dir.ends_with(
+            "Feral Interactive/XCOM 2 WotC/VFS/Local/my games/XCOM2 War of the Chosen/XComGame/Config"
+        ));
+        assert_eq!(wotc.write_method, WriteMethod::Default);
+        assert!(wotc.default_mod_options().is_file());
+
+        let moved = bench.fake.folder.path().join("Moved");
+        fs::create_dir_all(moved.join("xcomgame/config")).unwrap();
+        fs::write(moved.join("xcomgame/config/defaultmodoptions.ini"), "").unwrap();
+        let wotc = bench.app.set_data_dir(wotc.id, &moved.join("xcomgame")).unwrap();
+        assert_eq!(wotc.game_dir(), moved);
+        assert_eq!(wotc.default_mods_dir(), moved.join("XComGame/Mods"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_feral_mac_copy_without_a_found_data_folder_waits_for_one_to_be_chosen() {
+        let bench = Bench::new(Edition::Wotc);
+        let root = bench.fake.folder.path().join("steamapps/common/XCOM 2");
+        fs::create_dir_all(root.join("XCOM 2 WotC.app/Contents/MacOS")).unwrap();
+        let install = detect::inspect_folder(&root).unwrap();
+        assert_eq!(install.missing_data, [Edition::Wotc]);
+        assert!(bench.app.add_install(&install).is_err());
+
+        let chosen = bench.fake.folder.path().join("Somewhere");
+        fs::create_dir_all(chosen.join("xcomgame/config")).unwrap();
+        fs::write(chosen.join("xcomgame/config/defaultmodoptions.ini"), "").unwrap();
+        let mut install = install;
+        install.data_dirs.insert(Edition::Wotc, chosen.clone());
+        let games = bench.app.add_install(&install).unwrap();
+        assert_eq!(games[0].game_dir(), chosen);
     }
 
     #[test]

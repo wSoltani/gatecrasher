@@ -16,7 +16,8 @@ pnpm tauri dev
 `pnpm tauri dev` opens the app with live reload. To build the Windows installer, run
 `pnpm tauri build` on Windows. The installer is written to `target/release/bundle/nsis`. On
 Linux, `pnpm tauri build --bundles appimage` writes the AppImage to
-`target/release/bundle/appimage`.
+`target/release/bundle/appimage`. On a Mac, `pnpm tauri build --bundles app,dmg` writes the app
+and disk image to `target/release/bundle`.
 
 ### Work on the interface without the game
 
@@ -68,8 +69,8 @@ For maintainers.
 2. Add a `## <version>` section to `CHANGELOG.md`. The app shows these notes before it updates.
 3. Commit, then push a tag named `v<version>`, for example `v1.0.0`.
 
-The release workflow builds the Windows installer and the Linux AppImage, signs the updates and
-publishes the release. A tag
+The release workflow builds the Windows installer, the Linux AppImage and the Mac app, signs the
+updates and publishes the release. A tag
 with a suffix, such as `v1.1.0-beta.1`, is published as a pre-release and reaches only people
 on the Beta channel in Settings.
 

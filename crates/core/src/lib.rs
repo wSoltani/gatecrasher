@@ -6,6 +6,7 @@ pub mod detect;
 pub mod epic;
 pub mod epic_patch;
 pub mod error;
+pub mod feral;
 pub mod game;
 pub mod github;
 pub mod heroic;

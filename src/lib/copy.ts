@@ -1,4 +1,5 @@
 import { fileName, list, plural } from "./format";
+import { isMac } from "./platform";
 import type { Change, Check, ErrorReport, Finding, Fix, Mod, WorkshopProblem } from "./types";
 
 const KNOWN_NAMES: Record<string, string> = {
@@ -302,7 +303,9 @@ export function errorText(report: ErrorReport): string {
     case "noMod":
       return "This archive has no XCOM 2 mod in it. Check that it holds a folder with a .XComMod file.";
     case "notAGameFolder":
-      return "No XCom2.exe in this folder. Choose the folder that contains Binaries.";
+      return isMac
+        ? "No XCOM 2 app in this folder. Choose the game’s folder in Steam."
+        : "No XCom2.exe in this folder. Choose the folder that contains Binaries.";
     case "badLink":
       return "That isn’t a Workshop link. Paste the mod’s Steam page link or its number, such as 1134256495.";
     case "network":

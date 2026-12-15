@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag such as v1.0.0 builds the signed Windows installer and Linux AppImage and publishes them.
+# Pushing a tag such as v1.0.0 builds the signed Windows installer, Linux AppImage and Mac app and publishes them.
 # A tag with a suffix, such as v1.1.0-beta.1, goes to the beta channel only.
 on:
   push:
@@ -100,9 +100,36 @@ jobs:
             target/release/bundle/appimage/*.AppImage.sig
           if-no-files-found: error
 
-  # The Windows job creates the release and its update file; this adds the AppImage to both.
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build --target universal-apple-darwin --bundles app,dmg
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: |
+            target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
+            target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
+            target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  # The Windows job creates the release and its update file; this adds the AppImage and the
+  # Mac app to both.
   publish:
-    needs: [release, linux]
+    needs: [release, linux, mac]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -112,18 +139,31 @@ jobs:
         with:
           name: appimage
           path: appimage
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac
+          path: mac
 
-      - name: Add the AppImage to the release and its update file
+      - name: Add the AppImage and the Mac app to the release and its update file
         shell: bash
         run: |
+          version="${TAG#v}"
           image="$(ls appimage/*.AppImage)"
-          name="$(basename "$image")"
-          gh release upload "$TAG" "$image" "$image.sig" --clobber --repo "$GITHUB_REPOSITORY"
+          cp "$(ls mac/macos/*.app.tar.gz)" "Gatecrasher_${version}_universal.app.tar.gz"
+          cp "$(ls mac/macos/*.app.tar.gz.sig)" "Gatecrasher_${version}_universal.app.tar.gz.sig"
+          app="Gatecrasher_${version}_universal.app.tar.gz"
+          gh release upload "$TAG" "$image" "$image.sig" "$app" "$app.sig" mac/dmg/*.dmg \
+            --clobber --repo "$GITHUB_REPOSITORY"
           gh release download "$TAG" --pattern latest.json --dir channel --repo "$GITHUB_REPOSITORY"
-          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
-          jq --arg url "$url" --rawfile signature "$image.sig" \
-            '.platforms["linux-x86_64"] = {signature: $signature, url: $url}
-             | .platforms["linux-x86_64-appimage"] = {signature: $signature, url: $url}' \
+          download="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          jq --arg linux "$download/$(basename "$image")" --rawfile linux_signature "$image.sig" \
+             --arg mac "$download/$app" --rawfile mac_signature "$app.sig" \
+            '.platforms["linux-x86_64"] = {signature: $linux_signature, url: $linux}
+             | .platforms["linux-x86_64-appimage"] = {signature: $linux_signature, url: $linux}
+             | .platforms["darwin-aarch64"] = {signature: $mac_signature, url: $mac}
+             | .platforms["darwin-x86_64"] = {signature: $mac_signature, url: $mac}
+             | .platforms["darwin-aarch64-app"] = {signature: $mac_signature, url: $mac}
+             | .platforms["darwin-x86_64-app"] = {signature: $mac_signature, url: $mac}' \
             channel/latest.json > latest.json
           gh release upload "$TAG" latest.json --clobber --repo "$GITHUB_REPOSITORY"
 

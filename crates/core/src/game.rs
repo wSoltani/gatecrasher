@@ -43,6 +43,7 @@ text_enum!(Edition { Base => "base", Wotc => "wotc" });
 impl Edition {
     pub const ALL: [Self; 2] = [Self::Base, Self::Wotc];
 
+    /// The folder that holds the game's `XComGame` folder in a Windows copy.
     pub fn game_dir(self, root: &Path) -> PathBuf {
         match self {
             Self::Base => root.to_owned(),
@@ -50,8 +51,28 @@ impl Edition {
         }
     }
 
+    /// The game itself: `XCom2.exe`, or the app on a Mac.
     pub fn exe(self, root: &Path) -> PathBuf {
-        self.game_dir(root).join("Binaries").join("Win64").join(EXE_NAME)
+        if self.is_feral(root) {
+            return root.join(crate::feral::app(self));
+        }
+        let windows = match self {
+            Self::Base => root.to_owned(),
+            Self::Wotc => root.join(WOTC_FOLDER),
+        };
+        windows.join("Binaries").join("Win64").join(EXE_NAME)
+    }
+
+    /// Whether this is Feral's Mac port of the game.
+    pub fn is_feral(self, root: &Path) -> bool {
+        cfg!(target_os = "macos") && root.join(crate::feral::app(self)).is_dir()
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Base => "XCOM 2",
+            Self::Wotc => "War of the Chosen",
+        }
     }
 
     fn documents_folder(self) -> &'static str {
@@ -143,15 +164,22 @@ pub struct Game {
     pub launch_options: LaunchOptions,
     /// The Wine prefix this Windows copy runs in on Linux, going by where its settings are.
     pub prefix: Option<PathBuf>,
+    /// The folder that holds `XComGame` in Feral's Mac port, found or chosen when it was added.
+    pub data_dir: Option<PathBuf>,
 }
 
 impl Game {
+    /// The folder that holds the game's `XComGame` folder.
     pub fn game_dir(&self) -> PathBuf {
-        self.edition.game_dir(&self.root)
+        self.data_dir.clone().unwrap_or_else(|| self.edition.game_dir(&self.root))
     }
 
     pub fn exe(&self) -> PathBuf {
         self.edition.exe(&self.root)
+    }
+
+    pub fn is_feral(&self) -> bool {
+        self.edition.is_feral(&self.root)
     }
 
     pub fn default_config_dir(&self) -> PathBuf {
@@ -181,7 +209,7 @@ impl Game {
     }
 
     pub fn default_mods_dir(&self) -> PathBuf {
-        default_mods_dir(&self.root, self.edition)
+        mods_dir_in(&self.game_dir())
     }
 
     pub fn default_mod_options(&self) -> PathBuf {
@@ -222,5 +250,9 @@ impl Game {
 }
 
 pub fn default_mods_dir(root: &Path, edition: Edition) -> PathBuf {
-    edition.game_dir(root).join("XComGame").join("Mods")
+    mods_dir_in(&edition.game_dir(root))
+}
+
+pub fn mods_dir_in(game_dir: &Path) -> PathBuf {
+    game_dir.join("XComGame").join("Mods")
 }

@@ -12,6 +12,7 @@ import { errorText } from "@/lib/copy";
 import { editionName, plural, storeName } from "@/lib/format";
 import { call, files, reportOf } from "@/lib/ipc";
 import type { Folders, Game, RootKind } from "@/lib/types";
+import { isMac } from "@/lib/platform";
 
 export const foldersKey = (gameId: number) => ["folders", gameId] as const;
 
@@ -26,6 +27,7 @@ export function useFolders(game: Game) {
 export function missingFolders(folders: Folders): number {
   return (
     Number(!folders.exeFound) +
+    Number(folders.dataDir !== null && !folders.dataDirFound) +
     Number(!folders.configDirExists) +
     folders.modRoots.filter((root) => !root.exists).length
   );
@@ -127,7 +129,7 @@ export function GameFolders({ game, collapsible = false, actions }: GameFoldersP
   }
 
   const data = folders.data;
-  const total = 2 + data.modRoots.length;
+  const total = 2 + Number(data.dataDir !== null) + data.modRoots.length;
   const complete = missingFolders(data) === 0;
   const folded = collapsible && complete && !shown;
 
@@ -159,8 +161,32 @@ export function GameFolders({ game, collapsible = false, actions }: GameFoldersP
           <FolderRow
             label="Game folder"
             path={data.gameDir}
-            note={!data.exeFound && <Missing>XCom2.exe isn’t in it</Missing>}
+            note={
+              !data.exeFound && (
+                <Missing>{isMac ? "The XCOM 2 app isn’t in it" : "XCom2.exe isn’t in it"}</Missing>
+              )
+            }
           />
+          {data.dataDir !== null && (
+            <FolderRow
+              label="Game data folder"
+              path={data.dataDir}
+              note={!data.dataDirFound && <Missing>The xcomgame folder isn’t in it</Missing>}
+            >
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  void pickThen(
+                    `Choose the xcomgame folder of ${editionName(game.edition)}`,
+                    (folder) => call("set_data_dir", { gameId: game.id, folder }),
+                  )
+                }
+              >
+                Change
+              </Button>
+            </FolderRow>
+          )}
           {data.modRoots.map((root) => (
             <FolderRow
               key={root.path}
