@@ -3,7 +3,7 @@
 The release workflow publishes the notes under a version's heading, and the app shows them
 before it updates.
 
-## 1.0.0-beta.10
+## 1.0.0-rc.1
 
 Steam:
 
