@@ -8,9 +8,11 @@ use crate::game::{Edition, Store};
 use crate::storage::{Settings, UsageState, now};
 
 /// Where reports go. A build can name its own server with `GATECRASHER_USAGE_ENDPOINT`.
-pub const ENDPOINT: &str = match option_env!("GATECRASHER_USAGE_ENDPOINT") {
-    Some(endpoint) => endpoint,
-    None => "https://gatecrasher.wsoltani.com/usage",
+/// Debug builds send nothing unless they name one, so test runs never count as installs.
+pub const ENDPOINT: Option<&str> = match option_env!("GATECRASHER_USAGE_ENDPOINT") {
+    Some(endpoint) => Some(endpoint),
+    None if cfg!(debug_assertions) => None,
+    None => Some("https://gatecrasher.wsoltani.com/usage"),
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -52,8 +54,12 @@ pub struct GameReport {
 pub type Sender = Box<dyn Fn(&Message) -> Result<()> + Send + Sync>;
 
 pub fn post(client: &reqwest::blocking::Client, message: &Message) -> Result<()> {
+    let Some(endpoint) = ENDPOINT else {
+        log::info!("debug build without a usage server; nothing sent");
+        return Ok(());
+    };
     client
-        .post(ENDPOINT)
+        .post(endpoint)
         .json(message)
         .send()
         .and_then(reqwest::blocking::Response::error_for_status)
