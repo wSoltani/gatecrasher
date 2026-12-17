@@ -13,8 +13,34 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      release-only: ${{ steps.files.outputs.release-only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      # A release PR, and the merge that brings it to main, only bumps the version and adds
+      # changelog notes. The release workflow builds everything when the tag is pushed.
+      - id: files
+        env:
+          BRANCH: ${{ github.head_ref }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          release_only=false
+          if [[ "$BRANCH" == chore/release-* || "$MESSAGE" == "Merge pull request "*" from "*"/chore/release-"* ]] \
+            && ! git diff --name-only HEAD^1 HEAD | grep -qvxE 'package\.json|Cargo\.toml|Cargo\.lock|CHANGELOG\.md' \
+            && node scripts/release.mjs --check; then
+            release_only=true
+          fi
+          echo "release-only=$release_only" >> "$GITHUB_OUTPUT"
+
   interface:
     name: Interface
+    needs: changes
+    if: needs.changes.outputs.release-only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +59,8 @@ jobs:
 
   app:
     name: App on Windows
+    needs: changes
+    if: needs.changes.outputs.release-only != 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -54,6 +82,8 @@ jobs:
 
   core-linux:
     name: Core on Linux
+    needs: changes
+    if: needs.changes.outputs.release-only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,6 +96,8 @@ jobs:
 
   core-mac:
     name: Core on Mac
+    needs: changes
+    if: needs.changes.outputs.release-only != 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

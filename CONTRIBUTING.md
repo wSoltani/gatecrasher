@@ -65,9 +65,12 @@ can't say itself.
 
 For maintainers.
 
-1. Set the new version in `package.json` and in `Cargo.toml` (`[workspace.package]`).
-2. Add a `## <version>` section to `CHANGELOG.md`. The app shows these notes before it updates.
-3. Commit, then push a tag named `v<version>`, for example `v1.0.0`.
+1. Add a `## <version>` section to `CHANGELOG.md`. The app shows these notes before it updates.
+2. Run `pnpm release <version>`. It sets the version in `package.json`, `Cargo.toml` and
+   `Cargo.lock` and checks that they match the changelog.
+3. Commit on a branch named `chore/release-<version>` and merge it. CI skips a PR that only
+   changes those four files.
+4. Push a tag named `v<version>`, for example `v1.0.0`.
 
 The release workflow builds the Windows installer, the Linux AppImage and the Mac app, signs the
 updates and publishes the release. A tag
