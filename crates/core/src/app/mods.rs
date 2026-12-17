@@ -8,6 +8,7 @@ use super::App;
 use crate::checks::{self, Finding, Fix};
 use crate::crash::Crash;
 use crate::error::{Error, Result};
+use crate::fixes::GuidedFix;
 use crate::game::{Game, RootKind};
 use crate::install::{free_path, move_folder};
 use crate::launch;
@@ -33,6 +34,7 @@ pub struct Library {
     pub profile: ProfileRef,
     pub running: bool,
     pub crash: Option<Crash>,
+    pub fix: Option<GuidedFix>,
 }
 
 /// The library after a change, with the Activity entry that can undo it.
@@ -85,6 +87,7 @@ impl App {
             profile: self.active_profile(game, &enabled)?,
             running: launch::is_running(),
             crash,
+            fix: self.guided_fix(game.id)?,
         })
     }
 

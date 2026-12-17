@@ -171,6 +171,7 @@ impl App {
     }
 
     pub fn remove_game(&self, game_id: i64) -> Result<()> {
+        self.storage.set_guided_fix(game_id, None)?;
         self.storage.remove_game(game_id)
     }
 

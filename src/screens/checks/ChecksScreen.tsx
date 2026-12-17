@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorBlock, Skeleton, Spinner } from "@/components/ui/surfaces";
 import { PageHead } from "@/components/ui/text";
 import { FixButtons } from "@/features/checks/FixButtons";
+import { FixesList } from "@/features/fixes/FixesList";
 import { CHECK_TITLES, checkPassed, errorText, findingDetail, findingText } from "@/lib/copy";
 import { editionName, plural } from "@/lib/format";
 import { call, reportOf } from "@/lib/ipc";
@@ -61,7 +62,7 @@ function Group({
   children,
 }: {
   name: string;
-  count: number;
+  count?: number;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -70,7 +71,7 @@ function Group({
       <div className="flex items-center justify-between gap-3">
         <h2 className="m-0 flex items-center gap-2 text-13 leading-5 font-semibold text-fg-muted">
           {name}
-          <Count value={count} tone="neutral" />
+          {count !== undefined && <Count value={count} tone="neutral" />}
         </h2>
         {action}
       </div>
@@ -194,6 +195,9 @@ function Results({ library }: { library: Library }) {
           )
         );
       })}
+      <Group name="Fixes">
+        <FixesList library={library} />
+      </Group>
       {ignored.length > 0 && (
         <Group name="Ignored" count={ignored.length}>
           {ignored.map((finding) => (

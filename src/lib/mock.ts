@@ -3,6 +3,7 @@
  * work, screenshots and tests. It is loaded on demand and never inside the app itself.
  *
  * `?mock=` in the address picks a starting state: `first-run`, `empty`, `running`, `crashed`,
+ * `crashed-unnamed` (a crash whose log names no mod),
  * `update`, `slow`, `old-epic`, `unpatched`, `steam` (a Steam copy with Workshop subscriptions),
  * `mac` (first run with a Mac copy whose War of the Chosen data folder wasn't found). `?theme=light` starts in the light theme.
  */
@@ -17,6 +18,7 @@ import type {
   ErrorReport,
   Finding,
   Game,
+  GuidedFix,
   InstallStep,
   Library,
   Lookup,
@@ -366,6 +368,7 @@ interface State {
   backups: BackupEntry[];
   running: boolean;
   crashed: boolean;
+  fix: GuidedFix | null;
   epicPatched: boolean;
   configs: Map<string, { text: string; original: string }>;
   nextId: number;
@@ -420,7 +423,8 @@ const state: State = {
   backups: [],
   epicPatched: scenario !== "unpatched",
   running: scenario === "running",
-  crashed: scenario === "crashed",
+  crashed: scenario.startsWith("crashed"),
+  fix: null,
   configs: new Map(),
   nextId: 100,
 };
@@ -722,13 +726,57 @@ function library(gameId: number): Library {
     crash: state.crashed
       ? {
           error:
-            "I/O failure operating on '..\\..\\XComGame\\CookedPCConsole\\CharTextures-a_XPACK_.tfc'",
+            scenario === "crashed-unnamed"
+              ? "World AVG_ProvingGrounds_A.TheWorld not cleaned up by garbage collection!"
+              : "I/O failure operating on '..\\..\\XComGame\\CookedPCConsole\\CharTextures-a_XPACK_.tfc'",
           culprit: null,
-          cause: "steamTextures",
+          cause: scenario === "crashed-unnamed" ? null : "steamTextures",
           log: "C:\\Users\\Commander\\Documents\\My Games\\XCOM2 War of the Chosen\\XComGame\\Logs\\Launch.log",
         }
       : null,
+    fix: structuredClone(state.fix),
   };
+}
+
+const CORE_MODS = ["X2WOTCCommunityHighlander", "DLC2CommunityHighlander"];
+
+/** Turns on exactly the named mods, for one start of a guided fix. */
+function enableOnly(gameId: number, names: string[]) {
+  modsOf(gameId).forEach((mod) => (mod.enabled = names.includes(mod.dlcName)));
+}
+
+function noFixRunning() {
+  if (state.fix) fail("invalid", "Another fix is still in progress. Finish or cancel it first.");
+}
+
+function nextRound(search: Extract<GuidedFix, { kind: "search" }>, gameId: number) {
+  search.round += 1;
+  const left = Math.ceil(Math.log2(Math.max(search.suspects.length, 1)));
+  search.rounds = search.round + left - 1;
+  search.testing =
+    search.suspects.length === 1
+      ? []
+      : search.suspects.slice(0, Math.ceil(search.suspects.length / 2));
+  if (search.suspects.length > 1) enableOnly(gameId, [...search.kept, ...search.testing]);
+}
+
+function startReset(gameId: number) {
+  const saved = modsOf(gameId)
+    .filter((mod) => mod.enabled)
+    .map((mod) => mod.dlcName);
+  enableOnly(gameId, []);
+  state.fix = { kind: "reset", step: "noMods", saved, backup: "Config" };
+  log(gameId, { kind: "settingsReset" });
+}
+
+/** Moves a reset on after the game closes, as the core does. */
+function fixAfterSession(gameId: number) {
+  const fix = state.fix;
+  if (fix?.kind !== "reset") return;
+  fix.step = ({ noMods: "options", options: "withMods", withMods: "done", done: "done" } as const)[
+    fix.step
+  ];
+  if (fix.step === "withMods") enableOnly(gameId, fix.saved);
 }
 
 function log(gameId: number | null, change: Change, restore?: () => void): number {
@@ -1485,9 +1533,87 @@ const handlers: Handlers = {
       emit({ type: "game", gameId, state: "running" });
       await wait(8000);
       state.running = false;
+      fixAfterSession(gameId);
       emit({ type: "game", gameId, state: "stopped" });
     })();
     return null;
+  },
+  reset_settings: ({ gameId }) => {
+    requireStopped();
+    noFixRunning();
+    startReset(gameId);
+    return library(gameId);
+  },
+  restore_settings: ({ gameId }) => {
+    requireStopped();
+    if (state.fix?.kind === "reset") enableOnly(gameId, state.fix.saved);
+    state.fix = null;
+    log(gameId, { kind: "settingsRestored" });
+    return library(gameId);
+  },
+  verify_files: ({ gameId }) => {
+    noFixRunning();
+    state.fix = { kind: "verify", store: gameOf(gameId).store };
+    return null;
+  },
+  files_verified: ({ gameId }) => {
+    requireStopped();
+    state.fix = null;
+    startReset(gameId);
+    return library(gameId);
+  },
+  find_problem_mod: ({ gameId }) => {
+    requireStopped();
+    noFixRunning();
+    const saved = modsOf(gameId)
+      .filter((mod) => mod.enabled)
+      .map((mod) => mod.dlcName);
+    const kept = saved.filter((name) => CORE_MODS.includes(name));
+    const suspects = saved.filter((name) => !CORE_MODS.includes(name));
+    if (suspects.length < 2)
+      fail("invalid", "Turn on at least two mods besides the Highlander, then search again.");
+    const search: GuidedFix = {
+      kind: "search",
+      saved,
+      kept,
+      suspects,
+      testing: [],
+      round: 0,
+      rounds: 0,
+      backup: "Saves",
+    };
+    nextRound(search, gameId);
+    state.fix = search;
+    return library(gameId);
+  },
+  answer_search: ({ gameId, stillHappens }) => {
+    requireStopped();
+    const search = state.fix;
+    if (search?.kind !== "search") fail("invalid", "No search for a problem mod is in progress.");
+    search.suspects = search.suspects.filter(
+      (name) => search.testing.includes(name) === stillHappens,
+    );
+    nextRound(search, gameId);
+    state.crashed = false;
+    return library(gameId);
+  },
+  end_search: ({ gameId, turnOffFound }) => {
+    requireStopped();
+    const search = state.fix;
+    if (search?.kind !== "search") fail("invalid", "No search for a problem mod is in progress.");
+    const found = turnOffFound && search.suspects.length === 1 ? search.suspects[0] : undefined;
+    enableOnly(
+      gameId,
+      search.saved.filter((name) => name !== found),
+    );
+    state.fix = null;
+    const title = modsOf(gameId).find((mod) => mod.dlcName === found)?.title;
+    const activityId = title ? log(gameId, { kind: "turnedOff", mods: [title] }) : null;
+    return { library: library(gameId), activityId };
+  },
+  close_fix: ({ gameId }) => {
+    state.fix = null;
+    return library(gameId);
   },
   dismiss_crash: () => {
     state.crashed = false;

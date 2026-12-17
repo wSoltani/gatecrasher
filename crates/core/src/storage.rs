@@ -266,6 +266,10 @@ pub enum Change {
     },
     /// The Community Highlander was patched for the Epic build.
     EpicPatched,
+    /// The game's settings folder was moved aside for the game to make anew.
+    SettingsReset,
+    /// The settings folder from before a reset was put back.
+    SettingsRestored,
     /// Mods were given the places this game keeps its textures at.
     TexturesPatched {
         mods: Vec<String>,
@@ -450,6 +454,27 @@ impl Storage {
     pub fn save_usage(&self, usage: &UsageState) -> Result<()> {
         self.db()
             .execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('usage', ?1)", [json(usage)])?;
+        Ok(())
+    }
+
+    /// The guided fix in progress for a game, as JSON.
+    pub fn guided_fix(&self, game_id: i64) -> Result<Option<String>> {
+        Ok(self
+            .db()
+            .query_row("SELECT value FROM settings WHERE key = ?1", [format!("fix:{game_id}")], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    pub fn set_guided_fix(&self, game_id: i64, fix: Option<&str>) -> Result<()> {
+        let key = format!("fix:{game_id}");
+        match fix {
+            Some(fix) => self
+                .db()
+                .execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)", params![key, fix])?,
+            None => self.db().execute("DELETE FROM settings WHERE key = ?1", [key])?,
+        };
         Ok(())
     }
 

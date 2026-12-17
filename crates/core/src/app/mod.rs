@@ -2,6 +2,7 @@
 //! it checks, writes, records the change for Activity and returns what to show next.
 
 mod files;
+mod fixes;
 mod games;
 mod get;
 mod install;

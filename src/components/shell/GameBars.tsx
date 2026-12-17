@@ -1,4 +1,10 @@
-import { FileText, GameController, ListChecks, WarningCircle } from "@phosphor-icons/react";
+import {
+  FileText,
+  GameController,
+  ListChecks,
+  MagnifyingGlass,
+  WarningCircle,
+} from "@phosphor-icons/react";
 import { useNavigate } from "react-router";
 
 import { useGame } from "@/app/context";
@@ -6,6 +12,8 @@ import { showError, useLibrary, useLibraryActions } from "@/app/library";
 import { useUi } from "@/app/store";
 import { Button } from "@/components/ui/button";
 import { Bar } from "@/components/ui/surfaces";
+import { useFixActions } from "@/features/fixes/fixes";
+import { FixBar } from "@/features/fixes/FixBar";
 import { nameOf } from "@/lib/copy";
 import { storeName } from "@/lib/format";
 import { call } from "@/lib/ipc";
@@ -16,6 +24,7 @@ export function GameBars() {
   const actions = useLibraryActions();
   const running = useUi((state) => state.play === "running");
   const navigate = useNavigate();
+  const fixes = useFixActions();
 
   if (running) {
     return (
@@ -23,8 +32,10 @@ export function GameBars() {
     );
   }
 
-  const crash = library?.crash;
-  if (!library || !crash) return null;
+  if (!library) return null;
+  const fixBar = library.fix && <FixBar library={library} fix={library.fix} />;
+  const crash = library.crash;
+  if (!crash) return fixBar;
 
   const culprit = library.mods.find(
     (mod) => mod.enabled && mod.dlcName.toLowerCase() === crash.culprit?.toLowerCase(),
@@ -41,62 +52,79 @@ export function GameBars() {
   };
 
   return (
-    <Bar
-      icon={WarningCircle}
-      tone="danger"
-      actions={
-        <>
-          {!culpritName && crash.cause === "steamTextures" && (
+    <>
+      {fixBar}
+      <Bar
+        icon={WarningCircle}
+        tone="danger"
+        actions={
+          <>
+            {!culpritName && crash.cause === "steamTextures" && (
+              <Button
+                size="sm"
+                icon={ListChecks}
+                onClick={() => {
+                  void navigate("/checks");
+                  void dismiss();
+                }}
+              >
+                Open Checks
+              </Button>
+            )}
+            {culprit && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  void actions.setEnabled([culprit.key], false, `Turned off ${culprit.title}`);
+                  void dismiss();
+                }}
+              >
+                Turn off {culprit.title}
+              </Button>
+            )}
+            {!culpritName && !crash.cause && !library.fix && (
+              <Button
+                size="sm"
+                icon={MagnifyingGlass}
+                onClick={() => {
+                  void fixes.search().then((started) => {
+                    if (started) void dismiss();
+                  });
+                }}
+              >
+                Find the mod
+              </Button>
+            )}
             <Button
+              variant="ghost"
               size="sm"
-              icon={ListChecks}
-              onClick={() => {
-                void navigate("/checks");
-                void dismiss();
-              }}
+              icon={FileText}
+              onClick={() => call("open_path", { path: crash.log }).catch(showError)}
             >
-              Open Checks
+              Open log
             </Button>
-          )}
-          {culprit && (
-            <Button
-              size="sm"
-              onClick={() => {
-                void actions.setEnabled([culprit.key], false, `Turned off ${culprit.title}`);
-                void dismiss();
-              }}
-            >
-              Turn off {culprit.title}
+            <Button variant="ghost" size="sm" onClick={() => void dismiss()}>
+              Dismiss
             </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={FileText}
-            onClick={() => call("open_path", { path: crash.log }).catch(showError)}
-          >
-            Open log
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => void dismiss()}>
-            Dismiss
-          </Button>
-        </>
-      }
-    >
-      {culpritName ? (
-        <>
-          XCOM 2 closed with an error from <strong className="font-semibold">{culpritName}</strong>.
-        </>
-      ) : crash.cause === "steamTextures" ? (
-        `XCOM 2 closed while reading the game’s textures. On ${storeName(game.store)}, a mod built for the Steam version can cause this.`
-      ) : (
-        "XCOM 2 closed with an error. The log doesn’t say which mod caused it."
-      )}
-      {crash.error && (
-        <span className="block truncate font-mono text-12 text-fg-muted" title={crash.error}>
-          {crash.error}
-        </span>
-      )}
-    </Bar>
+          </>
+        }
+      >
+        {culpritName ? (
+          <>
+            XCOM 2 closed with an error from{" "}
+            <strong className="font-semibold">{culpritName}</strong>.
+          </>
+        ) : crash.cause === "steamTextures" ? (
+          `XCOM 2 closed while reading the game’s textures. On ${storeName(game.store)}, a mod built for the Steam version can cause this.`
+        ) : (
+          "XCOM 2 closed with an error. The log doesn’t say which mod caused it."
+        )}
+        {crash.error && (
+          <span className="block truncate font-mono text-12 text-fg-muted" title={crash.error}>
+            {crash.error}
+          </span>
+        )}
+      </Bar>
+    </>
   );
 }

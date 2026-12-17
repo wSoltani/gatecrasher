@@ -205,6 +205,22 @@ export interface Crash {
   log: string;
 }
 
+export type ResetStep = "noMods" | "options" | "withMods" | "done";
+
+export type GuidedFix =
+  | { kind: "reset"; step: ResetStep; saved: string[]; backup: string | null }
+  | { kind: "verify"; store: Store }
+  | {
+      kind: "search";
+      saved: string[];
+      kept: string[];
+      suspects: string[];
+      testing: string[];
+      round: number;
+      rounds: number;
+      backup: string | null;
+    };
+
 export interface Library {
   gameId: number;
   mods: Mod[];
@@ -212,6 +228,7 @@ export interface Library {
   profile: { id: number; name: string };
   running: boolean;
   crash: Crash | null;
+  fix: GuidedFix | null;
 }
 
 export interface Outcome {
@@ -236,7 +253,7 @@ export type Change =
   | { kind: "duplicateResolved"; kept: string }
   | { kind: "configSaved" | "configRestored"; file: string; title: string }
   | { kind: "backupRestored"; file: string }
-  | { kind: "epicPatched" }
+  | { kind: "epicPatched" | "settingsReset" | "settingsRestored" }
   | { kind: "recycleEmptied"; mods: number; bytes: number };
 
 export interface Activity {
@@ -505,6 +522,14 @@ export interface Commands {
   launch: { args: { gameId: number }; reply: null };
   launch_line_to_paste: { args: { gameId: number }; reply: string | null };
   dismiss_crash: { args: { gameId: number }; reply: null };
+  reset_settings: { args: { gameId: number }; reply: Library };
+  restore_settings: { args: { gameId: number }; reply: Library };
+  verify_files: { args: { gameId: number }; reply: null };
+  files_verified: { args: { gameId: number }; reply: Library };
+  find_problem_mod: { args: { gameId: number }; reply: Library };
+  answer_search: { args: { gameId: number; stillHappens: boolean }; reply: Library };
+  end_search: { args: { gameId: number; turnOffFound: boolean }; reply: Outcome };
+  close_fix: { args: { gameId: number }; reply: Library };
   storage_summary: { args: void; reply: StorageSummary };
   clean_archives: { args: void; reply: StorageSummary };
   restore_recycled: { args: { id: number }; reply: StorageSummary };

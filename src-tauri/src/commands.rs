@@ -428,6 +428,52 @@ async fn dismiss_crash(core: Core<'_>, game_id: i64) -> Reply<()> {
     run(&core, move |core| core.dismiss_crash(game_id)).await
 }
 
+// Guided fixes
+
+#[tauri::command]
+async fn reset_settings(core: Core<'_>, game_id: i64) -> Reply<Library> {
+    run(&core, move |core| core.reset_settings(game_id)).await
+}
+
+#[tauri::command]
+async fn restore_settings(core: Core<'_>, game_id: i64) -> Reply<Library> {
+    run(&core, move |core| core.restore_settings(game_id)).await
+}
+
+#[tauri::command]
+async fn verify_files(handle: AppHandle, core: Core<'_>, game_id: i64) -> Reply<()> {
+    let link = run(&core, move |core| core.verify_files(game_id)).await?;
+    match link {
+        Some(link) => handle.opener().open_url(link, None::<&str>).map_err(internal),
+        None => Ok(()),
+    }
+}
+
+#[tauri::command]
+async fn files_verified(core: Core<'_>, game_id: i64) -> Reply<Library> {
+    run(&core, move |core| core.files_verified(game_id)).await
+}
+
+#[tauri::command]
+async fn find_problem_mod(core: Core<'_>, game_id: i64) -> Reply<Library> {
+    run(&core, move |core| core.find_problem_mod(game_id)).await
+}
+
+#[tauri::command]
+async fn answer_search(core: Core<'_>, game_id: i64, still_happens: bool) -> Reply<Library> {
+    run(&core, move |core| core.answer_search(game_id, still_happens)).await
+}
+
+#[tauri::command]
+async fn end_search(core: Core<'_>, game_id: i64, turn_off_found: bool) -> Reply<Outcome> {
+    run(&core, move |core| core.end_search(game_id, turn_off_found)).await
+}
+
+#[tauri::command]
+async fn close_fix(core: Core<'_>, game_id: i64) -> Reply<Library> {
+    run(&core, move |core| core.close_fix(game_id)).await
+}
+
 // Storage and backups
 
 #[tauri::command]
@@ -600,6 +646,14 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         launch,
         launch_line_to_paste,
         dismiss_crash,
+        reset_settings,
+        restore_settings,
+        verify_files,
+        files_verified,
+        find_problem_mod,
+        answer_search,
+        end_search,
+        close_fix,
         storage_summary,
         clean_archives,
         restore_recycled,
