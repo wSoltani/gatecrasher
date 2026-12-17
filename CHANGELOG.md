@@ -3,6 +3,15 @@
 The release workflow publishes the notes under a version's heading, and the app shows them
 before it updates.
 
+## 1.0.0-rc.2
+
+Checks has a new General fixes section:
+
+- Reset settings moves the game's settings files into Gatecrasher's backups, and the game makes fresh ones at its next start. Your mods stay on, and you can undo the reset from Activity.
+- Verify files opens Steam's file check, or XCOM 2 in GOG Galaxy. On other stores it names the launcher to verify the game in.
+- Find the mod turns off half your mods at a time to track down the one causing a problem. After each launch you say whether the problem still happens. Your saves and character pool are backed up first, and Put my mods back ends the search at any time.
+- When XCOM 2 crashes and the log doesn't name a mod, the crash bar offers Find the mod.
+
 ## 1.0.0-rc.1
 
 Steam:
