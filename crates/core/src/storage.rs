@@ -268,8 +268,6 @@ pub enum Change {
     EpicPatched,
     /// The game's settings folder was moved aside for the game to make anew.
     SettingsReset,
-    /// The settings folder from before a reset was put back.
-    SettingsRestored,
     /// Mods were given the places this game keeps its textures at.
     TexturesPatched {
         mods: Vec<String>,
@@ -309,6 +307,11 @@ pub enum Undo {
     },
     Flag {
         folders: Vec<PathBuf>,
+    },
+    /// Put this settings folder back and write this enabled list.
+    Settings {
+        backup: PathBuf,
+        mods: Vec<String>,
     },
 }
 
@@ -457,22 +460,23 @@ impl Storage {
         Ok(())
     }
 
-    /// The guided fix in progress for a game, as JSON.
-    pub fn guided_fix(&self, game_id: i64) -> Result<Option<String>> {
+    /// The search for a problem mod in progress for a game, as JSON.
+    pub fn search(&self, game_id: i64) -> Result<Option<String>> {
         Ok(self
             .db()
-            .query_row("SELECT value FROM settings WHERE key = ?1", [format!("fix:{game_id}")], |row| {
+            .query_row("SELECT value FROM settings WHERE key = ?1", [format!("search:{game_id}")], |row| {
                 row.get(0)
             })
             .optional()?)
     }
 
-    pub fn set_guided_fix(&self, game_id: i64, fix: Option<&str>) -> Result<()> {
-        let key = format!("fix:{game_id}");
-        match fix {
-            Some(fix) => self
-                .db()
-                .execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)", params![key, fix])?,
+    pub fn set_search(&self, game_id: i64, search: Option<&str>) -> Result<()> {
+        let key = format!("search:{game_id}");
+        match search {
+            Some(search) => self.db().execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+                params![key, search],
+            )?,
             None => self.db().execute("DELETE FROM settings WHERE key = ?1", [key])?,
         };
         Ok(())

@@ -13,7 +13,7 @@ import { useUi } from "@/app/store";
 import { Button } from "@/components/ui/button";
 import { Bar } from "@/components/ui/surfaces";
 import { useFixActions } from "@/features/fixes/fixes";
-import { FixBar } from "@/features/fixes/FixBar";
+import { SearchBar } from "@/features/fixes/SearchBar";
 import { nameOf } from "@/lib/copy";
 import { storeName } from "@/lib/format";
 import { call } from "@/lib/ipc";
@@ -33,9 +33,9 @@ export function GameBars() {
   }
 
   if (!library) return null;
-  const fixBar = library.fix && <FixBar library={library} fix={library.fix} />;
+  const searchBar = library.search && <SearchBar library={library} search={library.search} />;
   const crash = library.crash;
-  if (!crash) return fixBar;
+  if (!crash) return searchBar;
 
   const culprit = library.mods.find(
     (mod) => mod.enabled && mod.dlcName.toLowerCase() === crash.culprit?.toLowerCase(),
@@ -53,7 +53,7 @@ export function GameBars() {
 
   return (
     <>
-      {fixBar}
+      {searchBar}
       <Bar
         icon={WarningCircle}
         tone="danger"
@@ -82,7 +82,7 @@ export function GameBars() {
                 Turn off {culprit.title}
               </Button>
             )}
-            {!culpritName && !crash.cause && !library.fix && (
+            {!culpritName && !crash.cause && !library.search && (
               <Button
                 size="sm"
                 icon={MagnifyingGlass}

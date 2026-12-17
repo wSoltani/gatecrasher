@@ -45,7 +45,6 @@ const ICONS: Record<Change["kind"], Icon> = {
   downloaded: DownloadSimple,
   epicPatched: Wrench,
   settingsReset: ArrowCounterClockwise,
-  settingsRestored: ClockCounterClockwise,
   texturesPatched: Wrench,
   duplicateResolved: Copy,
   configSaved: FileText,

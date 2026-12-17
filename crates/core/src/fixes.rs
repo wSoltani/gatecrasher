@@ -1,59 +1,15 @@
-//! Guided fixes from the community's troubleshooting guide: resetting the game's settings,
-//! verifying its files in the store, and finding a problem mod by switching mods off in halves.
+//! Finding a problem mod by switching mods off in halves, as the community's troubleshooting
+//! guide describes.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::game::{Edition, Store};
+use crate::game::Edition;
 use crate::library::{ALIEN_HUNTERS_HIGHLANDER, Mod, highlander};
 
-/// A fix in progress. Each game has at most one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum GuidedFix {
-    Reset(Reset),
-    #[serde(rename_all = "camelCase")]
-    Verify {
-        store: Store,
-    },
-    Search(Search),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Reset {
-    pub step: ResetStep,
-    /// The mods that were on; they go back on for the last start.
-    pub saved: Vec<String>,
-    /// Where the old settings folder was moved to; `None` when there was none.
-    pub backup: Option<PathBuf>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ResetStep {
-    /// Start once with no mods, so the game makes its settings anew.
-    NoMods,
-    /// Start again with no mods and set the game's options.
-    Options,
-    /// Start with the mods back on.
-    WithMods,
-    Done,
-}
-
-impl ResetStep {
-    /// The step after a game session ended during this one.
-    pub fn next(self) -> Self {
-        match self {
-            Self::NoMods => Self::Options,
-            Self::Options => Self::WithMods,
-            Self::WithMods | Self::Done => Self::Done,
-        }
-    }
-}
-
+/// A search in progress. Each game has at most one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Search {
@@ -293,14 +249,5 @@ mod tests {
     fn a_search_needs_two_mods_besides_the_highlander() {
         assert!(Search::start(Edition::Wotc, names(&[WOTC_HIGHLANDER, "A"]), &[], None).is_none());
         assert!(Search::start(Edition::Wotc, names(&["A", "B"]), &[], None).is_some());
-    }
-
-    #[test]
-    fn a_reset_walks_its_three_starts() {
-        let steps: Vec<ResetStep> = std::iter::successors(Some(ResetStep::NoMods), |step| {
-            (*step != ResetStep::Done).then(|| step.next())
-        })
-        .collect();
-        assert_eq!(steps, [ResetStep::NoMods, ResetStep::Options, ResetStep::WithMods, ResetStep::Done]);
     }
 }

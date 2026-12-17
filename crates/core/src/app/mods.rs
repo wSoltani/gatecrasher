@@ -8,7 +8,7 @@ use super::App;
 use crate::checks::{self, Finding, Fix};
 use crate::crash::Crash;
 use crate::error::{Error, Result};
-use crate::fixes::GuidedFix;
+use crate::fixes::Search;
 use crate::game::{Game, RootKind};
 use crate::install::{free_path, move_folder};
 use crate::launch;
@@ -34,7 +34,7 @@ pub struct Library {
     pub profile: ProfileRef,
     pub running: bool,
     pub crash: Option<Crash>,
-    pub fix: Option<GuidedFix>,
+    pub search: Option<Search>,
 }
 
 /// The library after a change, with the Activity entry that can undo it.
@@ -87,7 +87,7 @@ impl App {
             profile: self.active_profile(game, &enabled)?,
             running: launch::is_running(),
             crash,
-            fix: self.guided_fix(game.id)?,
+            search: self.search(game.id)?,
         })
     }
 
@@ -332,6 +332,7 @@ impl App {
                 self.write_enabled(&game, &mods)?;
             }
             Undo::ProfileDeletion { name, mods } => drop(self.storage.add_profile(game.id, &name, &mods)?),
+            Undo::Settings { backup, mods } => self.put_settings_back(&game, &backup, &mods)?,
             Undo::Flag { folders } => {
                 for folder in folders.iter().filter(|folder| folder.is_dir()) {
                     modinfo::set_requires_xpack(folder, false)?;

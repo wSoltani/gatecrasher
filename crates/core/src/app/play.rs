@@ -153,8 +153,7 @@ impl App {
             .collect();
         let crash = crash::after(&game, started, &mods);
         let stored = crash.map(|crash| serde_json::to_string(&crash)).transpose()?;
-        self.storage.set_crash(game_id, stored.as_deref())?;
-        self.fix_after_session(&game)
+        self.storage.set_crash(game_id, stored.as_deref())
     }
 }
 
