@@ -4,7 +4,7 @@ import { useGame } from "@/app/context";
 import { Button } from "@/components/ui/button";
 import { Bar } from "@/components/ui/surfaces";
 import { nameOf } from "@/lib/copy";
-import { plural } from "@/lib/format";
+import { launcherName, plural } from "@/lib/format";
 import type { Game, GuidedFix, Library, ResetStep } from "@/lib/types";
 
 import { useFixActions } from "./fixes";
@@ -18,13 +18,9 @@ const RESET_STEPS: Record<Exclude<ResetStep, "done">, string> = {
 };
 
 function verifySteps(game: Game): string {
-  const then = "When it finishes, select Reset settings here.";
-  if (game.store === "steam") return `Steam is checking the game’s files. ${then}`;
-  if (game.prefix !== null)
-    return `Check the game’s files in the launcher you installed it with. ${then}`;
-  if (game.store === "epic")
-    return `In the Epic Games Launcher, go to Library, select ··· on XCOM 2, then Manage › Verify. ${then}`;
-  return `In GOG Galaxy, open XCOM 2, then select Manage installation › Verify / Repair. ${then}`;
+  const launcher =
+    game.prefix === null ? launcherName(game.store) : "the launcher you installed it with";
+  return `Verify XCOM 2’s files in ${launcher ?? "your launcher"}. When it finishes, select Reset settings here.`;
 }
 
 /** The steps of the fix in progress, shown on every screen until it is finished. */
