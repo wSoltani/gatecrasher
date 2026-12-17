@@ -37,14 +37,14 @@ export function FixesList({ library }: { library: Library }) {
 
   const verifyDetail =
     game.store === "steam"
-      ? "Steam replaces any damaged game files, then you reset the game’s settings. Steam also undoes edits you made to Workshop mods’ files."
-      : `${storeName(game.store)} replaces any damaged game files, then you reset the game’s settings.`;
+      ? "Steam checks the game’s files and replaces any that are damaged. It also undoes any edits you made to Workshop mods. Afterwards, you reset the game’s settings."
+      : `${storeName(game.store)} checks the game’s files and replaces any that are damaged. Afterwards, you reset the game’s settings.`;
 
   return (
     <>
       <Row
         title="Reset the game’s settings"
-        detail="Clears out settings that mods left behind. Do it before each new campaign, or when the game won’t start. Graphics options and Mod Config Menu settings go back to their defaults."
+        detail="The game makes new settings files, without the leftovers from mods you removed. Try it when the game won’t start, and before each new campaign. Graphics options and Mod Config Menu settings go back to their defaults."
         action={
           <Button size="sm" disabled={busy} onClick={() => setConfirming(true)}>
             Reset settings
@@ -64,7 +64,7 @@ export function FixesList({ library }: { library: Library }) {
       )}
       <Row
         title="Find the problem mod"
-        detail="Switches off half of your mods, has you launch the game, and halves again until one mod is left. Use it when the game breaks in the same place every time. Your saves and character pool are copied first."
+        detail="For a problem that happens in the same place every time. Gatecrasher turns off half your mods, you launch the game and say whether the problem is still there, and it repeats until one mod is left. Your saves and character pool are backed up first."
         action={
           <Button size="sm" disabled={busy} onClick={() => void actions.search()}>
             Find the mod
@@ -76,7 +76,7 @@ export function FixesList({ library }: { library: Library }) {
         onOpenChange={setConfirming}
         width={480}
         title="Reset the game’s settings?"
-        description="Graphics options and Mod Config Menu settings go back to their defaults. Your mods and saves stay. You’ll launch XCOM 2 three times: twice with no mods, then with your mods."
+        description="Graphics options and Mod Config Menu settings go back to their defaults. Your mods and saves aren’t touched. You’ll launch XCOM 2 three times: twice without mods, then with them."
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirming(false)}>
