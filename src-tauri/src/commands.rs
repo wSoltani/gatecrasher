@@ -428,6 +428,37 @@ async fn dismiss_crash(core: Core<'_>, game_id: i64) -> Reply<()> {
     run(&core, move |core| core.dismiss_crash(game_id)).await
 }
 
+// General fixes
+
+#[tauri::command]
+async fn reset_settings(core: Core<'_>, game_id: i64) -> Reply<Outcome> {
+    run(&core, move |core| core.reset_settings(game_id)).await
+}
+
+/// Opens the store's check of the game's files. `false` when the store has no link for it.
+#[tauri::command]
+async fn verify_files(handle: AppHandle, core: Core<'_>, game_id: i64) -> Reply<bool> {
+    match run(&core, move |core| core.verify_link(game_id)).await? {
+        Some(link) => handle.opener().open_url(link, None::<&str>).map(|()| true).map_err(internal),
+        None => Ok(false),
+    }
+}
+
+#[tauri::command]
+async fn find_problem_mod(core: Core<'_>, game_id: i64) -> Reply<Library> {
+    run(&core, move |core| core.find_problem_mod(game_id)).await
+}
+
+#[tauri::command]
+async fn answer_search(core: Core<'_>, game_id: i64, round: u32, still_happens: bool) -> Reply<Library> {
+    run(&core, move |core| core.answer_search(game_id, round, still_happens)).await
+}
+
+#[tauri::command]
+async fn end_search(core: Core<'_>, game_id: i64, turn_off_found: bool) -> Reply<Outcome> {
+    run(&core, move |core| core.end_search(game_id, turn_off_found)).await
+}
+
 // Storage and backups
 
 #[tauri::command]
@@ -600,6 +631,11 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         launch,
         launch_line_to_paste,
         dismiss_crash,
+        reset_settings,
+        verify_files,
+        find_problem_mod,
+        answer_search,
+        end_search,
         storage_summary,
         clean_archives,
         restore_recycled,

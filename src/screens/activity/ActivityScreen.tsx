@@ -44,6 +44,7 @@ const ICONS: Record<Change["kind"], Icon> = {
   profileImported: DownloadSimple,
   downloaded: DownloadSimple,
   epicPatched: Wrench,
+  settingsReset: ArrowCounterClockwise,
   texturesPatched: Wrench,
   duplicateResolved: Copy,
   configSaved: FileText,

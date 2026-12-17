@@ -262,6 +262,8 @@ export function changeText(change: Change): string {
       return `Downloaded ${change.name}`;
     case "epicPatched":
       return EPIC_PATCHED;
+    case "settingsReset":
+      return "Reset the game’s settings";
     case "texturesPatched":
       return `Patched the textures of ${countOrName(change.mods)}`;
     case "duplicateResolved":

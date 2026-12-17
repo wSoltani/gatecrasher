@@ -2,6 +2,7 @@
 //! it checks, writes, records the change for Activity and returns what to show next.
 
 mod files;
+mod fixes;
 mod games;
 mod get;
 mod install;
@@ -243,6 +244,11 @@ impl App {
 
     /// Writes the enabled list and what goes with it. The caller holds the write lock.
     fn write_enabled(&self, game: &Game, names: &[String]) -> Result<Option<i64>> {
+        if self.search(game.id)?.is_some() {
+            return Err(Error::Invalid(
+                "Gatecrasher is looking for a problem mod. Put your mods back before changing them.".into(),
+            ));
+        }
         let backup = self.back_up(Some(game.id), &game.mod_options(), false)?;
         modlist::write_enabled(game, names)?;
         self.tick_in_launcher(game, names)?;

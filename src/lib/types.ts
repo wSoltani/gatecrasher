@@ -205,6 +205,17 @@ export interface Crash {
   log: string;
 }
 
+/** A search for a problem mod in progress. */
+export interface Search {
+  saved: string[];
+  kept: string[];
+  suspects: string[];
+  testing: string[];
+  round: number;
+  rounds: number;
+  backup: string | null;
+}
+
 export interface Library {
   gameId: number;
   mods: Mod[];
@@ -212,6 +223,7 @@ export interface Library {
   profile: { id: number; name: string };
   running: boolean;
   crash: Crash | null;
+  search: Search | null;
 }
 
 export interface Outcome {
@@ -236,7 +248,7 @@ export type Change =
   | { kind: "duplicateResolved"; kept: string }
   | { kind: "configSaved" | "configRestored"; file: string; title: string }
   | { kind: "backupRestored"; file: string }
-  | { kind: "epicPatched" }
+  | { kind: "epicPatched" | "settingsReset" }
   | { kind: "recycleEmptied"; mods: number; bytes: number };
 
 export interface Activity {
@@ -505,6 +517,14 @@ export interface Commands {
   launch: { args: { gameId: number }; reply: null };
   launch_line_to_paste: { args: { gameId: number }; reply: string | null };
   dismiss_crash: { args: { gameId: number }; reply: null };
+  reset_settings: { args: { gameId: number }; reply: Outcome };
+  verify_files: { args: { gameId: number }; reply: boolean };
+  find_problem_mod: { args: { gameId: number }; reply: Library };
+  answer_search: {
+    args: { gameId: number; round: number; stillHappens: boolean };
+    reply: Library;
+  };
+  end_search: { args: { gameId: number; turnOffFound: boolean }; reply: Outcome };
   storage_summary: { args: void; reply: StorageSummary };
   clean_archives: { args: void; reply: StorageSummary };
   restore_recycled: { args: { id: number }; reply: StorageSummary };

@@ -3,6 +3,7 @@
  * work, screenshots and tests. It is loaded on demand and never inside the app itself.
  *
  * `?mock=` in the address picks a starting state: `first-run`, `empty`, `running`, `crashed`,
+ * `crashed-unnamed` (a crash whose log names no mod),
  * `update`, `slow`, `old-epic`, `unpatched`, `steam` (a Steam copy with Workshop subscriptions),
  * `mac` (first run with a Mac copy whose War of the Chosen data folder wasn't found). `?theme=light` starts in the light theme.
  */
@@ -17,6 +18,7 @@ import type {
   ErrorReport,
   Finding,
   Game,
+  Search,
   InstallStep,
   Library,
   Lookup,
@@ -366,6 +368,7 @@ interface State {
   backups: BackupEntry[];
   running: boolean;
   crashed: boolean;
+  search: Search | null;
   epicPatched: boolean;
   configs: Map<string, { text: string; original: string }>;
   nextId: number;
@@ -420,7 +423,8 @@ const state: State = {
   backups: [],
   epicPatched: scenario !== "unpatched",
   running: scenario === "running",
-  crashed: scenario === "crashed",
+  crashed: scenario.startsWith("crashed"),
+  search: null,
   configs: new Map(),
   nextId: 100,
 };
@@ -722,13 +726,34 @@ function library(gameId: number): Library {
     crash: state.crashed
       ? {
           error:
-            "I/O failure operating on '..\\..\\XComGame\\CookedPCConsole\\CharTextures-a_XPACK_.tfc'",
+            scenario === "crashed-unnamed"
+              ? "World AVG_ProvingGrounds_A.TheWorld not cleaned up by garbage collection!"
+              : "I/O failure operating on '..\\..\\XComGame\\CookedPCConsole\\CharTextures-a_XPACK_.tfc'",
           culprit: null,
-          cause: "steamTextures",
+          cause: scenario === "crashed-unnamed" ? null : "steamTextures",
           log: "C:\\Users\\Commander\\Documents\\My Games\\XCOM2 War of the Chosen\\XComGame\\Logs\\Launch.log",
         }
       : null,
+    search: structuredClone(state.search),
   };
+}
+
+const CORE_MODS = ["X2WOTCCommunityHighlander", "DLC2CommunityHighlander"];
+
+/** Turns on exactly the named mods, for one start of a guided fix. */
+function enableOnly(gameId: number, names: string[]) {
+  modsOf(gameId).forEach((mod) => (mod.enabled = names.includes(mod.dlcName)));
+}
+
+function nextRound(search: Search, gameId: number) {
+  search.round += 1;
+  const left = Math.ceil(Math.log2(Math.max(search.suspects.length, 1)));
+  search.rounds = search.round + left - 1;
+  search.testing =
+    search.suspects.length === 1
+      ? []
+      : search.suspects.slice(0, Math.ceil(search.suspects.length / 2));
+  if (search.suspects.length > 1) enableOnly(gameId, [...search.kept, ...search.testing]);
 }
 
 function log(gameId: number | null, change: Change, restore?: () => void): number {
@@ -1488,6 +1513,64 @@ const handlers: Handlers = {
       emit({ type: "game", gameId, state: "stopped" });
     })();
     return null;
+  },
+  reset_settings: ({ gameId }) => {
+    requireStopped();
+    const activityId = log(gameId, { kind: "settingsReset" });
+    return { library: library(gameId), activityId };
+  },
+  verify_files: ({ gameId }) => gameOf(gameId).store === "steam",
+  find_problem_mod: ({ gameId }) => {
+    requireStopped();
+    if (state.search)
+      fail("invalid", "A search is already running. Put your mods back to stop it.");
+    const saved = modsOf(gameId)
+      .filter((mod) => mod.enabled)
+      .map((mod) => mod.dlcName);
+    const kept = saved.filter((name) => CORE_MODS.includes(name));
+    const suspects = saved.filter((name) => !CORE_MODS.includes(name));
+    if (suspects.length < 2)
+      fail("invalid", "Turn on at least two mods besides the Highlander, then search again.");
+    const search: Search = {
+      saved,
+      kept,
+      suspects,
+      testing: [],
+      round: 0,
+      rounds: 0,
+      backup: "Saves",
+    };
+    nextRound(search, gameId);
+    state.search = search;
+    return library(gameId);
+  },
+  answer_search: ({ gameId, round, stillHappens }) => {
+    requireStopped();
+    const search = state.search;
+    if (!search) fail("invalid", "No search for a problem mod is running.");
+    if (search.round !== round) fail("invalid", "That round was already answered.");
+    search.suspects = search.suspects.filter(
+      (name) => search.testing.includes(name) === stillHappens,
+    );
+    nextRound(search, gameId);
+    state.crashed = false;
+    return library(gameId);
+  },
+  end_search: ({ gameId, turnOffFound }) => {
+    requireStopped();
+    const search = state.search;
+    if (!search) fail("invalid", "No search for a problem mod is running.");
+    const found = turnOffFound && search.testing.length === 0 ? search.suspects : [];
+    enableOnly(
+      gameId,
+      search.saved.filter((name) => !found.includes(name)),
+    );
+    state.search = null;
+    const titles = modsOf(gameId)
+      .filter((mod) => found.includes(mod.dlcName))
+      .map((mod) => mod.title);
+    const activityId = titles.length > 0 ? log(gameId, { kind: "turnedOff", mods: titles }) : null;
+    return { library: library(gameId), activityId };
   },
   dismiss_crash: () => {
     state.crashed = false;
