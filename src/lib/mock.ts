@@ -1544,10 +1544,11 @@ const handlers: Handlers = {
     state.search = search;
     return library(gameId);
   },
-  answer_search: ({ gameId, stillHappens }) => {
+  answer_search: ({ gameId, round, stillHappens }) => {
     requireStopped();
     const search = state.search;
     if (!search) fail("invalid", "No search for a problem mod is running.");
+    if (search.round !== round) fail("invalid", "That round was already answered.");
     search.suspects = search.suspects.filter(
       (name) => search.testing.includes(name) === stillHappens,
     );
@@ -1559,14 +1560,16 @@ const handlers: Handlers = {
     requireStopped();
     const search = state.search;
     if (!search) fail("invalid", "No search for a problem mod is running.");
-    const found = turnOffFound && search.suspects.length === 1 ? search.suspects[0] : undefined;
+    const found = turnOffFound && search.testing.length === 0 ? search.suspects : [];
     enableOnly(
       gameId,
-      search.saved.filter((name) => name !== found),
+      search.saved.filter((name) => !found.includes(name)),
     );
     state.search = null;
-    const title = modsOf(gameId).find((mod) => mod.dlcName === found)?.title;
-    const activityId = title ? log(gameId, { kind: "turnedOff", mods: [title] }) : null;
+    const titles = modsOf(gameId)
+      .filter((mod) => found.includes(mod.dlcName))
+      .map((mod) => mod.title);
+    const activityId = titles.length > 0 ? log(gameId, { kind: "turnedOff", mods: titles }) : null;
     return { library: library(gameId), activityId };
   },
   dismiss_crash: () => {

@@ -24,17 +24,26 @@ impl App {
         self.storage.set_search(game_id, stored.as_deref())
     }
 
-    /// A folder in the backups, replacing the one an earlier fix of this kind left.
-    fn fix_backup(&self, kind: &str) -> Result<PathBuf> {
+    /// A new folder in the backups for one game's copy of something.
+    fn fix_backup(&self, game_id: i64, kind: &str) -> Result<PathBuf> {
         let backups = self.dirs.backups();
         fs::create_dir_all(&backups).map_err(Error::io("create", &backups))?;
-        let suffix = format!("-{kind}");
-        for entry in fs::read_dir(&backups).map_err(Error::io("read", &backups))?.flatten() {
-            if entry.path().is_dir() && entry.file_name().to_string_lossy().ends_with(&suffix) {
-                let _ = fs::remove_dir_all(entry.path());
+        Ok(backups.join(self.unique_name(&format!("{kind}-{game_id}"))))
+    }
+
+    /// Removes the copies of a game's saves that earlier searches left, keeping `keep`.
+    fn forget_saves(&self, game_id: i64, keep: Option<&Path>) {
+        let suffix = format!("-{SAVES_BACKUP}-{game_id}");
+        let Ok(entries) = fs::read_dir(self.dirs.backups()) else { return };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir()
+                && entry.file_name().to_string_lossy().ends_with(&suffix)
+                && Some(path.as_path()) != keep
+            {
+                let _ = fs::remove_dir_all(path);
             }
         }
-        Ok(backups.join(self.unique_name(kind)))
     }
 
     /// Moves the game's settings folder into the backups, so the game makes a new one at its next
@@ -46,11 +55,20 @@ impl App {
             return Err(Error::Invalid("The game has no settings to reset yet.".into()));
         }
         let mods = modlist::read_enabled(&game)?;
-        let backup = self.fix_backup(SETTINGS_BACKUP)?;
+        let backup = self.fix_backup(game.id, SETTINGS_BACKUP)?;
         install::move_folder(&game.config_dir, &backup)?;
-        self.write_enabled(&game, &mods)?;
-        let undo = Undo::Settings { backup, mods };
-        let activity = self.log(&game, Change::SettingsReset, Some(undo), None)?;
+        let logged = self.write_enabled(&game, &mods).and_then(|_| {
+            let undo = Undo::Settings { backup: backup.clone(), mods };
+            self.log(&game, Change::SettingsReset, Some(undo), None)
+        });
+        let activity = match logged {
+            Ok(activity) => activity,
+            Err(error) => {
+                let _ = fs::remove_dir_all(&game.config_dir);
+                install::move_folder(&backup, &game.config_dir)?;
+                return Err(error);
+            }
+        };
         Ok(Outcome { library: self.snapshot(&game)?, activity_id: Some(activity) })
     }
 
@@ -88,8 +106,13 @@ impl App {
         }
         let backup = self.back_up_saves(&game)?;
         let search = Search::start(game.edition, saved, &mods, backup).expect("checked above");
-        self.write_for_search(&game, &search.enabled())?;
         self.set_search(game_id, Some(&search))?;
+        if let Err(error) = self.write_for_search(&game, &search.enabled()) {
+            self.write_for_search(&game, &search.saved)?;
+            self.set_search(game_id, None)?;
+            return Err(error);
+        }
+        self.forget_saves(game.id, search.backup.as_deref());
         self.snapshot(&game)
     }
 
@@ -111,7 +134,7 @@ impl App {
         if folders.is_empty() {
             return Ok(None);
         }
-        let backup = self.fix_backup(SAVES_BACKUP)?;
+        let backup = self.fix_backup(game.id, SAVES_BACKUP)?;
         for folder in folders {
             let name = folder.file_name().unwrap_or_default();
             install::copy_folder(&folder, &backup.join(name), &Progress::silent())?;
@@ -119,10 +142,13 @@ impl App {
         Ok(Some(backup))
     }
 
-    /// Takes what the last start showed and sets up the next round.
-    pub fn answer_search(&self, game_id: i64, still_happens: bool) -> Result<Library> {
+    /// Takes what the start in `round` showed and sets up the next round.
+    pub fn answer_search(&self, game_id: i64, round: u32, still_happens: bool) -> Result<Library> {
         let _writing = self.exclusive()?;
         let mut search = self.running_search(game_id)?;
+        if search.round != round || search.found().is_some() {
+            return Err(Error::Invalid("That round was already answered.".into()));
+        }
         let game = self.storage.game(game_id)?;
         search.answer(still_happens);
         if search.found().is_none() {
@@ -137,21 +163,33 @@ impl App {
         let _writing = self.exclusive()?;
         let search = self.running_search(game_id)?;
         let game = self.storage.game(game_id)?;
-        let found = search.found().filter(|_| turn_off_found).map(str::to_owned);
-        let names: Vec<String> =
-            search.saved.iter().filter(|name| Some(*name) != found.as_ref()).cloned().collect();
-        let backup = self.write_enabled(&game, &names)?;
+        let found: &[String] = match search.found() {
+            Some(found) if turn_off_found => found,
+            _ => &[],
+        };
+        let names: Vec<String> = search.saved.iter().filter(|name| !found.contains(name)).cloned().collect();
         self.set_search(game_id, None)?;
-        let activity = match found {
-            Some(found) => {
-                let title = library::scan(&game, &names, &self.storage.mod_meta(game.id)?, &self.sizes)
-                    .into_iter()
-                    .find(|each| each.is(&found))
-                    .map_or(found, |each| each.title);
-                let undo = Undo::Enabled { mods: search.saved.clone() };
-                Some(self.log(&game, Change::TurnedOff { mods: vec![title] }, Some(undo), backup)?)
+        let backup = match self.write_enabled(&game, &names) {
+            Ok(backup) => backup,
+            Err(error) => {
+                self.set_search(game_id, Some(&search))?;
+                return Err(error);
             }
-            None => None,
+        };
+        let activity = if found.is_empty() {
+            None
+        } else {
+            let mods = library::scan(&game, &names, &self.storage.mod_meta(game.id)?, &self.sizes);
+            let titles = found
+                .iter()
+                .map(|name| {
+                    mods.iter()
+                        .find(|each| each.is(name))
+                        .map_or_else(|| name.clone(), |each| each.title.clone())
+                })
+                .collect();
+            let undo = Undo::Enabled { mods: search.saved.clone() };
+            Some(self.log(&game, Change::TurnedOff { mods: titles }, Some(undo), backup)?)
         };
         Ok(Outcome { library: self.snapshot(&game)?, activity_id: activity })
     }
@@ -207,15 +245,24 @@ mod tests {
 
         bench.app.find_problem_mod(bench.game.id).unwrap();
         assert_eq!(bench.enabled().len(), 2);
+        assert!(
+            bench.app.set_enabled(bench.game.id, &keys, true).is_err(),
+            "the mods stay as the round has them"
+        );
+        assert!(bench.app.remove_game(bench.game.id).is_err());
         assert!(bench.app.find_problem_mod(bench.game.id).is_err(), "one search at a time");
         while let Some(search) = bench.app.search(bench.game.id).unwrap() {
-            if search.found().is_some() {
-                assert_eq!(search.found(), Some("C"));
+            if let Some(found) = search.found() {
+                assert_eq!(found, ["C"]);
                 assert!(search.backup.as_ref().unwrap().join("SaveData/save1").is_file());
                 break;
             }
             let still = bench.enabled().iter().any(|name| name == "C");
-            bench.app.answer_search(bench.game.id, still).unwrap();
+            bench.app.answer_search(bench.game.id, search.round, still).unwrap();
+            assert!(
+                bench.app.answer_search(bench.game.id, search.round, still).is_err(),
+                "one answer a round"
+            );
         }
 
         bench.app.end_search(bench.game.id, true).unwrap();

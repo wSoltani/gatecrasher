@@ -28,7 +28,8 @@ export function useFixActions() {
     reset: () => apply(() => call("reset_settings", { gameId }), "Reset the game’s settings"),
     verify: () => call("verify_files", { gameId }).catch(showError),
     search: () => run(() => call("find_problem_mod", { gameId })),
-    answer: (stillHappens: boolean) => run(() => call("answer_search", { gameId, stillHappens })),
+    answer: (round: number, stillHappens: boolean) =>
+      run(() => call("answer_search", { gameId, round, stillHappens })),
     endSearch: (turnOffFound: boolean, done?: string) =>
       apply(() => call("end_search", { gameId, turnOffFound }), done),
   };

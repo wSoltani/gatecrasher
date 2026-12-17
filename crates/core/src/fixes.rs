@@ -10,8 +10,8 @@ use crate::game::Edition;
 use crate::library::{ALIEN_HUNTERS_HIGHLANDER, Mod, highlander};
 
 /// A search in progress. Each game has at most one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Search {
     /// The mods that were on; they go back on at the end.
     pub saved: Vec<String>,
@@ -57,9 +57,10 @@ impl Search {
         Some(search)
     }
 
-    /// The one mod left, once the search has found it.
-    pub fn found(&self) -> Option<&str> {
-        (self.suspects.len() == 1).then(|| self.suspects[0].as_str())
+    /// The mods left once the search is over: one, or a few that need each other and so can't
+    /// be tested apart.
+    pub fn found(&self) -> Option<&[String]> {
+        self.testing.is_empty().then_some(self.suspects.as_slice())
     }
 
     /// Narrows the suspects with what the last start showed.
@@ -83,12 +84,12 @@ impl Search {
 
     fn next_round(&mut self) {
         self.round += 1;
-        self.rounds = self.round + rounds_for(self.suspects.len()) - 1;
-        if self.found().is_some() {
-            self.testing.clear();
-            return;
-        }
-        self.testing = self.half();
+        self.testing = if self.suspects.len() > 1 { self.half() } else { Vec::new() };
+        self.rounds = if self.testing.is_empty() {
+            self.round
+        } else {
+            self.round + rounds_for(self.suspects.len()) - 1
+        };
     }
 
     /// About half of the suspects, so that what they need doesn't pull in all the others.
@@ -118,10 +119,6 @@ impl Search {
             if testing.len() >= target {
                 break;
             }
-        }
-        if testing.is_empty() {
-            // Mods that need each other all round: test half of them, needs or not.
-            return self.suspects[..target].to_vec();
         }
         self.suspects.iter().filter(|name| testing.contains(&name.to_lowercase())).cloned().collect()
     }
@@ -217,7 +214,7 @@ mod tests {
             let mut search = search(&on, &[]);
             assert_eq!(search.rounds, 4);
             let starts = run(&mut search, culprit);
-            assert_eq!(search.found(), Some(*culprit));
+            assert_eq!(search.found(), Some(&[culprit.to_string()][..]));
             assert!(starts <= 4, "{culprit} took {starts} starts");
             assert_eq!(search.enabled(), names(&on), "everything goes back on");
         }
@@ -231,7 +228,7 @@ mod tests {
             let mut search = search(&on, needs);
             assert_eq!(search.kept, [WOTC_HIGHLANDER]);
             run(&mut search, culprit);
-            assert_eq!(search.found(), Some(*culprit));
+            assert_eq!(search.found(), Some(&[culprit.to_string()][..]));
         }
     }
 
@@ -241,8 +238,16 @@ mod tests {
         for culprit in on {
             let mut search = search(&on, &[("Big", &["A", "B"])]);
             run(&mut search, culprit);
-            assert_eq!(search.found(), Some(culprit));
+            assert_eq!(search.found(), Some(&[culprit.to_string()][..]));
         }
+    }
+
+    #[test]
+    fn mods_that_need_each_other_are_named_together() {
+        let on = ["A", "B", "C", "D"];
+        let mut search = search(&on, &[("A", &["B"]), ("B", &["A"])]);
+        run(&mut search, "A");
+        assert_eq!(search.found(), Some(&names(&["A", "B"])[..]));
     }
 
     #[test]

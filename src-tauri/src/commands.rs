@@ -450,8 +450,8 @@ async fn find_problem_mod(core: Core<'_>, game_id: i64) -> Reply<Library> {
 }
 
 #[tauri::command]
-async fn answer_search(core: Core<'_>, game_id: i64, still_happens: bool) -> Reply<Library> {
-    run(&core, move |core| core.answer_search(game_id, still_happens)).await
+async fn answer_search(core: Core<'_>, game_id: i64, round: u32, still_happens: bool) -> Reply<Library> {
+    run(&core, move |core| core.answer_search(game_id, round, still_happens)).await
 }
 
 #[tauri::command]

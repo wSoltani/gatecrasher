@@ -171,7 +171,11 @@ impl App {
     }
 
     pub fn remove_game(&self, game_id: i64) -> Result<()> {
-        self.storage.set_search(game_id, None)?;
+        if self.search(game_id)?.is_some() {
+            return Err(Error::Invalid(
+                "Put your mods back to stop the search, then remove the game.".into(),
+            ));
+        }
         self.storage.remove_game(game_id)
     }
 

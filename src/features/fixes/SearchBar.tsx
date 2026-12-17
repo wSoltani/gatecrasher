@@ -1,9 +1,10 @@
 import { MagnifyingGlass } from "@phosphor-icons/react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Bar } from "@/components/ui/surfaces";
 import { nameOf } from "@/lib/copy";
-import { plural } from "@/lib/format";
+import { list, plural } from "@/lib/format";
 import type { Library, Search } from "@/lib/types";
 
 import { useFixActions } from "./fixes";
@@ -11,33 +12,59 @@ import { useFixActions } from "./fixes";
 /** The search for a problem mod, shown on every screen until it ends. */
 export function SearchBar({ library, search }: { library: Library; search: Search }) {
   const actions = useFixActions();
+  const [busy, setBusy] = useState(false);
+
+  const act = async (work: () => Promise<unknown>) => {
+    setBusy(true);
+    await work();
+    setBusy(false);
+  };
+
   const putBack = (
-    <Button variant="ghost" size="sm" onClick={() => void actions.endSearch(false)}>
+    <Button
+      variant="ghost"
+      size="sm"
+      disabled={busy}
+      onClick={() => void act(() => actions.endSearch(false))}
+    >
       Put my mods back
     </Button>
   );
 
-  const found = search.suspects.length === 1 ? search.suspects[0] : undefined;
-  if (found !== undefined) {
-    const title = nameOf(found, library.mods);
+  if (search.testing.length === 0) {
+    const titles = search.suspects.map((name) => nameOf(name, library.mods));
+    const one = titles.length === 1 ? titles[0] : undefined;
+    const done = one ? `Turned off ${one}` : `Turned off ${plural(titles.length, "mod")}`;
     return (
       <Bar
         icon={MagnifyingGlass}
         actions={
           <>
-            <Button size="sm" onClick={() => void actions.endSearch(true, `Turned off ${title}`)}>
-              Turn off {title}
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => void act(() => actions.endSearch(true, done))}
+            >
+              {one ? `Turn off ${one}` : "Turn them off"}
             </Button>
             {putBack}
           </>
         }
       >
-        The problem comes from <strong className="font-semibold">{title}</strong>.
+        {one ? (
+          <>
+            The problem comes from <strong className="font-semibold">{one}</strong>.
+          </>
+        ) : (
+          `The problem comes from one of ${list(titles)}. They need each other, so they can’t be tested apart.`
+        )}
       </Bar>
     );
   }
 
   const off = search.saved.length - search.kept.length - search.testing.length;
+  const answer = (stillHappens: boolean) =>
+    void act(() => actions.answer(search.round, stillHappens));
   return (
     <Bar
       icon={MagnifyingGlass}
@@ -46,11 +73,12 @@ export function SearchBar({ library, search }: { library: Library; search: Searc
           <Button
             size="sm"
             variant={library.crash ? "primary" : "secondary"}
-            onClick={() => void actions.answer(true)}
+            disabled={busy}
+            onClick={() => answer(true)}
           >
             Still happens
           </Button>
-          <Button size="sm" onClick={() => void actions.answer(false)}>
+          <Button size="sm" disabled={busy} onClick={() => answer(false)}>
             It’s gone
           </Button>
           {putBack}

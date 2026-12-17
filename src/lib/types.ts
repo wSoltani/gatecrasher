@@ -520,7 +520,10 @@ export interface Commands {
   reset_settings: { args: { gameId: number }; reply: Outcome };
   verify_files: { args: { gameId: number }; reply: boolean };
   find_problem_mod: { args: { gameId: number }; reply: Library };
-  answer_search: { args: { gameId: number; stillHappens: boolean }; reply: Library };
+  answer_search: {
+    args: { gameId: number; round: number; stillHappens: boolean };
+    reply: Library;
+  };
   end_search: { args: { gameId: number; turnOffFound: boolean }; reply: Outcome };
   storage_summary: { args: void; reply: StorageSummary };
   clean_archives: { args: void; reply: StorageSummary };
