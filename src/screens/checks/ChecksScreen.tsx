@@ -195,7 +195,7 @@ function Results({ library }: { library: Library }) {
           )
         );
       })}
-      <Group name="Fixes">
+      <Group name="General fixes">
         <FixesList library={library} />
       </Group>
       {ignored.length > 0 && (
