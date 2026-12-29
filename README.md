@@ -1,7 +1,8 @@
 <img src="docs/gatecrasher-banner.jpg" alt="Gatecrasher, mod manager for XCOM 2" width="100%" />
 
-Gatecrasher is a mod manager for XCOM 2 and War of the Chosen. Unlike the Alternative Mod
-Launcher (AML), it doesn't need Steam, so it also works with the Epic and GOG versions.
+[Gatecrasher](https://gatecrasher.wsoltani.com) is a mod manager for XCOM 2 and War of the
+Chosen. Unlike the Alternative Mod Launcher (AML), it doesn't need Steam, so it also works with the
+Epic and GOG versions.
 
 [Download the latest release](https://github.com/wSoltani/gatecrasher/releases) (beta, for Windows, Linux and Mac)
 
