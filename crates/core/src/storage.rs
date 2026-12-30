@@ -198,6 +198,8 @@ pub struct ModMeta {
     pub broken: bool,
     /// What the mod's Workshop page says it needs; `None` until the page has been read.
     pub needs: Option<Vec<Needed>>,
+    /// The Workshop item whose page `needs` was read from.
+    pub needs_of: Option<u64>,
     /// Whether the mod's cooked packages expect the game's textures where this game keeps
     /// them; `None` until they have been looked at.
     pub textures: Option<Checked>,
@@ -415,9 +417,14 @@ impl Storage {
         connection.pragma_update(None, "journal_mode", "WAL")?;
         let version: u32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
         match version {
-            0 => connection.execute_batch(&format!("BEGIN; {SCHEMA} PRAGMA user_version = 2; COMMIT;"))?,
+            0 => connection.execute_batch(&format!("BEGIN; {SCHEMA} PRAGMA user_version = 3; COMMIT;"))?,
             1 => connection.execute_batch(
-                "BEGIN; ALTER TABLE games ADD COLUMN data_dir TEXT; PRAGMA user_version = 2; COMMIT;",
+                "BEGIN; ALTER TABLE games ADD COLUMN data_dir TEXT; PRAGMA user_version = 3; COMMIT;",
+            )?,
+            // Mac games were set to write a file that the switches in Feral's window override.
+            2 => connection.execute_batch(
+                "BEGIN; UPDATE games SET write_method = 'user' WHERE data_dir IS NOT NULL; \
+                 PRAGMA user_version = 3; COMMIT;",
             )?,
             _ => {}
         }
@@ -1001,6 +1008,24 @@ mod tests {
         game.data_dir = Some("/Game/Data".into());
         storage.save_game(&game).unwrap();
         assert_eq!(storage.game(game.id).unwrap().data_dir, Some("/Game/Data".into()));
+    }
+
+    #[test]
+    fn a_mac_game_moves_to_the_file_the_games_own_switches_use() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(&format!("{SCHEMA} PRAGMA user_version = 2;")).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO games (store, edition, root, config_dir, write_method, data_dir) \
+                 VALUES ('steam', 'wotc', '/Mac', '/Docs', 'default', '/Mac/Data'), \
+                        ('steam', 'wotc', '/Windows', '/Docs', 'default', NULL);",
+            )
+            .unwrap();
+        let games = Storage::prepare(connection).unwrap().games().unwrap();
+        let method =
+            |root: &str| games.iter().find(|game| game.root == Path::new(root)).unwrap().write_method;
+        assert_eq!(method("/Mac"), WriteMethod::User);
+        assert_eq!(method("/Windows"), WriteMethod::Default);
     }
 
     #[test]

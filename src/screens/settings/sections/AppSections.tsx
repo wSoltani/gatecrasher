@@ -118,7 +118,7 @@ export function LogsSection() {
 
   const copyDiagnostics = () =>
     call("diagnostics")
-      .then((report) => navigator.clipboard.writeText(report))
+      .then((report) => call("copy_text", { text: report }))
       .then(() => toast("Diagnostics copied"))
       .catch(showError);
 

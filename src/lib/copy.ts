@@ -299,7 +299,9 @@ export function errorText(report: ErrorReport): string {
     case "accessDenied":
       return `Gatecrasher wasn’t allowed to change ${report.subject ?? "that file"}. Close programs using it, or check that it isn’t read-only.`;
     case "gameRunning":
-      return "XCOM 2 is running. Close the game, then try again.";
+      return isMac
+        ? "XCOM 2 or its options window is open. Close it, then try again."
+        : "XCOM 2 is running. Close the game, then try again.";
     case "archive":
       return "Gatecrasher can’t open this archive. It may be damaged or incomplete; download it again.";
     case "noMod":

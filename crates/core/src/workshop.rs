@@ -120,14 +120,20 @@ pub fn lookup(client: &reqwest::blocking::Client, workshop_id: u64) -> Result<It
 
 /// What an item's public Workshop page lists under "Required items". Neither GGNetwork nor
 /// Steam's keyless API says. A page that isn't an item's, such as a removed one, lists nothing.
-pub fn required_items(client: &reqwest::blocking::Client, workshop_id: u64) -> Result<Vec<Needed>> {
-    let page = client
-        .get(page_url(workshop_id))
-        .send()
-        .and_then(reqwest::blocking::Response::error_for_status)
+/// `None` when Steam fails on this page alone; asking too often is an error, as others would fail too.
+pub fn required_items(client: &reqwest::blocking::Client, workshop_id: u64) -> Result<Option<Vec<Needed>>> {
+    let response =
+        client.get(page_url(workshop_id)).send().map_err(|error| Error::Network(error.to_string()))?;
+    let status = response.status();
+    if !status.is_success() && status != reqwest::StatusCode::TOO_MANY_REQUESTS {
+        log::info!("Steam answered {status} for the page of Workshop item {workshop_id}");
+        return Ok(None);
+    }
+    let page = response
+        .error_for_status()
         .and_then(reqwest::blocking::Response::text)
         .map_err(|error| Error::Network(error.to_string()))?;
-    Ok(read_required(&page, workshop_id))
+    Ok(Some(read_required(&page, workshop_id)))
 }
 
 const REQUIRED_SECTION: &str = "id=\"RequiredItems\"";

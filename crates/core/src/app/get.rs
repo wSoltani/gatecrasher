@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -43,8 +44,11 @@ const RETRY_AFTER: Duration = Duration::from_secs(300);
 /// How many pages are read between two refreshes of the list.
 const NEWS_EVERY: usize = 20;
 
-/// Reads what a Workshop page lists under "Required items".
-pub(super) type ReadPage = fn(&reqwest::blocking::Client, u64) -> Result<Vec<Needed>>;
+/// This many failing pages in a row mean that Steam is down.
+const FAILURES_IN_A_ROW: usize = 5;
+
+/// Reads what a Workshop page lists under "Required items", or `None` when that page fails.
+pub(super) type ReadPage = fn(&reqwest::blocking::Client, u64) -> Result<Option<Vec<Needed>>>;
 
 /// Keeps the reading of Workshop pages to one run at a time, and off for a while after a failure.
 pub(super) struct NeedsReader {
@@ -52,15 +56,21 @@ pub(super) struct NeedsReader {
     read: Option<ReadPage>,
     reading: AtomicBool,
     failed_at: Mutex<Option<Instant>>,
+    /// Items whose pages failed, left alone until Gatecrasher starts again.
+    skipped: Mutex<HashSet<u64>>,
 }
 
 impl NeedsReader {
     pub(super) fn new(read: Option<ReadPage>) -> Self {
-        Self { read, reading: AtomicBool::new(false), failed_at: Mutex::default() }
+        Self { read, reading: AtomicBool::new(false), failed_at: Mutex::default(), skipped: Mutex::default() }
     }
 
     fn failed_at(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
         self.failed_at.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn skipped(&self) -> std::sync::MutexGuard<'_, HashSet<u64>> {
+        self.skipped.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn start(&self) -> Option<ReadPage> {
@@ -82,6 +92,7 @@ impl App {
             .iter()
             .filter(|found| found.needs.is_none() && found.error.is_none())
             .filter_map(|found| Some((found.dlc_name.clone(), found.workshop_id?)))
+            .filter(|(_, workshop_id)| !self.needs.skipped().contains(workshop_id))
             .collect();
         if unread.is_empty() {
             return;
@@ -99,13 +110,32 @@ impl App {
     fn store_workshop_needs(&self, game_id: i64, unread: &[(String, u64)], read: ReadPage) -> Result<()> {
         let client = self.http()?;
         let mut untold = 0;
+        let mut failures = Vec::new();
         let mut outcome = Ok(());
         for (index, (dlc_name, workshop_id)) in unread.iter().enumerate() {
             if index > 0 {
                 thread::sleep(PAGE_PAUSE);
             }
-            outcome = read(client, *workshop_id).and_then(|needs| {
-                self.storage.update_mod_meta(game_id, dlc_name, |meta| meta.needs = Some(needs))
+            let needs = match read(client, *workshop_id) {
+                Ok(Some(needs)) => needs,
+                Ok(None) if failures.len() + 1 == FAILURES_IN_A_ROW => {
+                    failures.clear();
+                    outcome = Err(Error::Network("Steam's Workshop pages keep failing".into()));
+                    break;
+                }
+                Ok(None) => {
+                    failures.push(*workshop_id);
+                    continue;
+                }
+                Err(error) => {
+                    outcome = Err(error);
+                    break;
+                }
+            };
+            self.needs.skipped().extend(failures.drain(..));
+            outcome = self.storage.update_mod_meta(game_id, dlc_name, |meta| {
+                meta.needs = Some(needs);
+                meta.needs_of = Some(*workshop_id);
             });
             if outcome.is_err() {
                 break;
@@ -116,6 +146,7 @@ impl App {
                 untold = 0;
             }
         }
+        self.needs.skipped().extend(failures);
         if untold > 0 {
             (self.emit)(Event::Library { game_id });
         }
@@ -301,8 +332,23 @@ mod tests {
     use crate::game::Edition;
     use crate::workshop::{Item, Needed};
 
-    fn library_page(_: &reqwest::blocking::Client, workshop_id: u64) -> Result<Vec<Needed>> {
-        Ok(vec![Needed { workshop_id: workshop_id + 1, title: "Library".into() }])
+    fn library_page(_: &reqwest::blocking::Client, workshop_id: u64) -> Result<Option<Vec<Needed>>> {
+        Ok(Some(vec![Needed { workshop_id: workshop_id + 1, title: "Library".into() }]))
+    }
+
+    fn failing_page(client: &reqwest::blocking::Client, workshop_id: u64) -> Result<Option<Vec<Needed>>> {
+        if workshop_id == 1 { Ok(None) } else { library_page(client, workshop_id) }
+    }
+
+    #[test]
+    fn a_failing_page_does_not_hold_up_the_others() {
+        let bench = Bench::new(Edition::Wotc);
+        let unread = [("Broken".to_owned(), 1), ("Fine".to_owned(), 41)];
+        bench.app.store_workshop_needs(bench.game.id, &unread, failing_page).unwrap();
+        let meta = bench.app.storage.mod_meta(bench.game.id).unwrap();
+        assert!(!meta.contains_key("broken"));
+        assert_eq!(meta["fine"].needs_of, Some(41));
+        assert_eq!(*bench.app.needs.skipped(), [1].into());
     }
 
     #[test]

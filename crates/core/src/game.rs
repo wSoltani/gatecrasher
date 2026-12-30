@@ -186,6 +186,11 @@ impl Game {
         self.game_dir().join("XComGame").join("Config")
     }
 
+    /// Whether the game's own files belong to Feral's Mac port, whose options window manages mods too.
+    pub fn is_managed_by_feral(&self) -> bool {
+        self.data_dir.is_some()
+    }
+
     /// The game's own cooked packages.
     pub fn cooked_dir(&self) -> PathBuf {
         self.game_dir().join("XComGame").join(crate::epic_patch::COOKED)
