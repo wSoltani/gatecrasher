@@ -107,7 +107,7 @@ export function UpdatesSection() {
             value="stable"
             label="Stable"
             disabled={!hasStable(version)}
-            description={hasStable(version) ? undefined : "Starts with 1.0.0."}
+            description={hasStable(version) ? undefined : "Not available yet"}
           />
           <Radio value="beta" label="Beta" description="New features first. May have bugs." />
         </RadioGroup>
