@@ -214,6 +214,20 @@ impl App {
         }
         Ok(report)
     }
+
+    /// Writes the diagnostics and the whole log into one file to attach to a bug report.
+    pub fn save_logs(&self, app_version: &str, log: &Path, file: &Path) -> Result<()> {
+        let mut log = match fs::read(log) {
+            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(Error::io("read", log)(error)),
+        };
+        if let Some(home) = dirs::home_dir() {
+            log = log.replace(&*home.to_string_lossy(), "~");
+        }
+        let report = format!("{}\nLog\n{log}", self.diagnostics(app_version)?);
+        fs::write(file, report).map_err(Error::io("write", file))
+    }
 }
 
 #[cfg(test)]
@@ -221,6 +235,21 @@ mod tests {
     use super::*;
     use crate::app::testing::Bench;
     use crate::game::Edition;
+
+    #[test]
+    fn saved_logs_hold_the_diagnostics_and_the_log_without_the_home_folder() {
+        let bench = Bench::new(Edition::Wotc);
+        let folder = bench.fake.folder.path();
+        let (log, file) = (folder.join("app.log"), folder.join("saved.txt"));
+        let home = dirs::home_dir().unwrap();
+        fs::write(&log, format!("[WARN] {}", home.join("Mods").display())).unwrap();
+        bench.app.save_logs("1.2.3", &log, &file).unwrap();
+        let saved = fs::read_to_string(&file).unwrap();
+        assert!(saved.starts_with("Gatecrasher 1.2.3\n"));
+        assert!(saved.ends_with(&format!("\nLog\n[WARN] ~{}Mods", std::path::MAIN_SEPARATOR)), "{saved}");
+
+        bench.app.save_logs("1.2.3", &folder.join("none.log"), &file).unwrap();
+    }
 
     #[test]
     fn config_edits_keep_the_original_for_restore_default() {

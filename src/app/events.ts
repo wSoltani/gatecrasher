@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useApp, useGame } from "@/app/context";
 import { libraryKey } from "@/app/library";
 import { useUi } from "@/app/store";
+import { channelOf } from "@/lib/channel";
 import { call, listen } from "@/lib/ipc";
 import type { Library } from "@/lib/types";
 
@@ -60,8 +61,9 @@ export function useCoreEvents() {
 
 /** Looks for a new version once, when the app starts, if the person left that on. */
 export function useUpdateCheck() {
-  const { settings } = useApp();
-  const { checkUpdatesOnStart, channel } = settings;
+  const { settings, version } = useApp();
+  const { checkUpdatesOnStart } = settings;
+  const channel = channelOf(settings, version);
 
   useEffect(() => {
     if (!checkUpdatesOnStart) return;

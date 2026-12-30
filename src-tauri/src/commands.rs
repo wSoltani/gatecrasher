@@ -512,6 +512,13 @@ async fn diagnostics(handle: AppHandle, core: Core<'_>) -> Reply<String> {
     .await
 }
 
+#[tauri::command]
+async fn save_logs(handle: AppHandle, core: Core<'_>, file: PathBuf) -> Reply<()> {
+    let version = handle.package_info().version.to_string();
+    let log = log_file(&handle)?;
+    run(&core, move |core| core.save_logs(&version, &log, &file)).await
+}
+
 pub const LOG_NAME: &str = "Gatecrasher";
 
 fn log_file(handle: &AppHandle) -> Reply<PathBuf> {
@@ -651,6 +658,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         restore_backup,
         diagnostics,
         copy_text,
+        save_logs,
         open_log,
         open_path,
         reveal_path,

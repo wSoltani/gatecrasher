@@ -114,15 +114,17 @@ export function Radio({
   value,
   label,
   description,
+  disabled,
 }: {
   value: string;
   label: ReactNode;
   description?: ReactNode;
+  disabled?: boolean;
 }) {
   return (
     <ChoiceLabel
       control={
-        <BaseRadio.Root value={value} className={cn(box, "rounded-full")}>
+        <BaseRadio.Root value={value} disabled={disabled} className={cn(box, "rounded-full")}>
           <BaseRadio.Indicator className="block size-1.5 rounded-full bg-on-accent" />
         </BaseRadio.Root>
       }
