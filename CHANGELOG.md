@@ -3,6 +3,14 @@
 The release workflow publishes the notes under a version's heading, and the app shows them
 before it updates.
 
+## 1.0.0-rc.3
+
+Mac:
+
+- The window is no longer blank on macOS versions before 13.3.
+- The game name, profile name, menu labels and mod pictures show on older macOS versions.
+- Gatecrasher needs macOS 12.3 or later.
+
 ## 1.0.0-rc.2
 
 Checks has a new General fixes section:
