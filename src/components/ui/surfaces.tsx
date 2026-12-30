@@ -148,7 +148,6 @@ export function ModArt({
       <img
         src={src}
         alt=""
-        loading="lazy"
         draggable={false}
         onError={() => setFailed(src)}
         style={style}

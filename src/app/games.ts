@@ -22,7 +22,7 @@ export function installsOf(games: Game[]): Install[] {
   }
   return [...groups].map(([label, group]) => ({
     label,
-    games: group.toSorted((a, b) => Number(b.edition === "wotc") - Number(a.edition === "wotc")),
+    games: [...group].sort((a, b) => Number(b.edition === "wotc") - Number(a.edition === "wotc")),
   }));
 }
 

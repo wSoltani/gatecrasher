@@ -161,8 +161,8 @@ export function FindStep({ finder }: { finder: Finder }) {
             <Mono className="grow text-13 break-all text-fg">{install.root}</Mono>
           </div>
           <div className="flex gap-4">
-            {install.editions
-              .toSorted()
+            {[...install.editions]
+              .sort()
               .reverse()
               .map((edition) => (
                 <span key={edition} className="flex items-center gap-1.5 text-13 text-fg-2">

@@ -46,8 +46,8 @@ start it with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 
 On a Mac, grab `Gatecrasher_<version>_universal.dmg` and drag Gatecrasher to Applications. It
 isn't notarized by Apple, so the first time you open it, macOS blocks it: open System Settings >
-Privacy & Security and click "Open Anyway". It works with Feral's Mac version of the game from
-Steam.
+Privacy & Security and click "Open Anyway". It needs macOS 12.3 or later, and works with Feral's
+Mac version of the game from Steam.
 
 On first launch it looks for the game in Steam, Epic and GOG. If it doesn't find yours, point it
 at the game folder.
