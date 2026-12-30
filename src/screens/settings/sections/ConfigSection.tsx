@@ -10,6 +10,7 @@ import { Mono } from "@/components/ui/text";
 import { errorText } from "@/lib/copy";
 import { editionName, storeName, time } from "@/lib/format";
 import { call, reportOf } from "@/lib/ipc";
+import { isMac } from "@/lib/platform";
 import type { WriteMethod } from "@/lib/types";
 
 import { Group, StatusLine } from "../parts";
@@ -54,7 +55,7 @@ export function ConfigSection() {
           <Radio
             value="user"
             label="Write to my user settings (recommended)"
-            description="XComModOptions.ini in Documents\My Games. The game folder stays untouched."
+            description={`XComModOptions.ini in ${isMac ? "the game’s settings folder" : "Documents\\My Games"}. The game folder stays untouched.`}
           />
           <Radio
             value="default"

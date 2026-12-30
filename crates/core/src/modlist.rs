@@ -64,7 +64,7 @@ pub fn write_enabled_with(game: &Game, method: WriteMethod, names: &[String]) ->
                 IniFile::new(Ini::default())
             };
             options.ini.set_values(OPTIONS_SECTION, ACTIVE_MODS, ACTIVE_MODS, &quoted);
-            options.ini.stamp(&default_file);
+            stamp(game, &mut options, &file, &default_file);
             options.write(&file)
         }
         WriteMethod::Default => {
@@ -73,6 +73,14 @@ pub fn write_enabled_with(game: &Game, method: WriteMethod, names: &[String]) ->
             options.ini.set_values(OPTIONS_SECTION, ACTIVE_MODS, &format!("+{ACTIVE_MODS}"), &quoted);
             options.write(&file)
         }
+    }
+}
+
+/// Marks a file as up to date with its defaults, so the game keeps it. How Feral's port dates
+/// its files is unknown, so a file it made keeps the date it was given.
+fn stamp(game: &Game, options: &mut IniFile, file: &Path, default_file: &Path) {
+    if !(game.is_managed_by_feral() && file.is_file()) {
+        options.ini.stamp(default_file);
     }
 }
 
@@ -122,11 +130,17 @@ fn same_folders(left: &[String], right: &[String]) -> bool {
 ///
 /// Returns the changed file, or `None` when it is already right. Stale `ModClassOverrides`
 /// are dropped because the game rebuilds them from the mods that are on; `ModRootDirs` is
-/// only listed once a folder other than the game's own `Mods` is in use.
+/// only listed once a folder other than the game's own `Mods` is in use. Feral's port finds the
+/// Workshop folder by itself, so there only a folder the user added counts.
 pub fn engine_update(game: &Game) -> Result<Option<IniFile>> {
     let file = game.user_engine_ini();
     let wanted: Vec<String> = game.mod_roots.iter().map(|root| engine_path(game, &root.path)).collect();
-    let extra_roots = game.mod_roots.iter().any(|root| root.kind != RootKind::Default);
+    let feral = game.is_managed_by_feral();
+    let extra_roots = game.mod_roots.iter().any(|root| match root.kind {
+        RootKind::Default => false,
+        RootKind::Workshop => !feral,
+        RootKind::Custom => true,
+    });
 
     let mut engine = if file.is_file() {
         IniFile::read(&file)?
@@ -138,13 +152,13 @@ pub fn engine_update(game: &Game) -> Result<Option<IniFile>> {
 
     let listed = engine.ini.values(ENUMERATOR_SECTION, MOD_ROOT_DIRS);
     let mut changed = !file.is_file();
-    if (extra_roots || !listed.is_empty()) && !same_folders(&listed, &wanted) {
+    if (extra_roots || !(listed.is_empty() || feral)) && !same_folders(&listed, &wanted) {
         engine.ini.set_values(ENUMERATOR_SECTION, MOD_ROOT_DIRS, MOD_ROOT_DIRS, &wanted);
         changed = true;
     }
     changed |= engine.ini.remove_key(ENGINE_SECTION, CLASS_OVERRIDES);
     if changed {
-        engine.ini.stamp(&game.default_engine_ini());
+        stamp(game, &mut engine, &file, &game.default_engine_ini());
     }
     Ok(changed.then_some(engine))
 }
@@ -209,6 +223,26 @@ mod tests {
         );
         assert!(!fake.game.user_mod_options().exists());
         assert_eq!(read_enabled(&fake.game).unwrap(), ["A", "B"]);
+    }
+
+    #[test]
+    fn a_file_ferals_port_made_keeps_its_date_and_mod_folders() {
+        let mut fake = FakeGame::new(Edition::Wotc);
+        fake.game.data_dir = Some(fake.game.game_dir());
+        let options = fake.game.user_mod_options();
+        fs::write(&options, "[Engine.XComModOptions]\r\n\r\n[IniVersion]\r\n0=1.000000\r\n").unwrap();
+        write_enabled(&fake.game, &names(&["A"])).unwrap();
+        let written = fs::read_to_string(&options).unwrap();
+        assert!(written.contains("ActiveMods=\"A\"") && written.contains("0=1.000000"), "{written}");
+
+        let workshop = fake.folder.path().join("268500");
+        fake.game.mod_roots.push(ModRoot { path: workshop, kind: RootKind::Workshop });
+        fs::write(
+            fake.game.user_engine_ini(),
+            "[Engine.DownloadableContentEnumerator]\r\nModRootDirs=Ferals\r\n",
+        )
+        .unwrap();
+        assert!(engine_update(&fake.game).unwrap().is_none());
     }
 
     #[test]

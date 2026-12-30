@@ -103,8 +103,7 @@ export function LaunchOptions() {
       : `${launcher} starts the game with its own options. To use these, start ${gameProgram} directly.`;
 
   const copyLine = (line: string) =>
-    navigator.clipboard
-      .writeText(line)
+    call("copy_text", { text: line })
       .then(() => toast("Launch options copied"))
       .catch(showError);
 

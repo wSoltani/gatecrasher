@@ -1,4 +1,4 @@
-import { ArrowSquareOut, Copy, FileText } from "@phosphor-icons/react";
+import { ArrowSquareOut, Copy, DownloadSimple, FileText } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 
 import { useApp } from "@/app/context";
@@ -10,9 +10,10 @@ import { Radio, RadioGroup } from "@/components/ui/choice";
 import { Switch } from "@/components/ui/switch";
 import { Mono } from "@/components/ui/text";
 import { toast } from "@/components/ui/toast";
+import { channelOf, hasStable } from "@/lib/channel";
 import { errorText } from "@/lib/copy";
 import { time } from "@/lib/format";
-import { call, reportOf } from "@/lib/ipc";
+import { call, files, reportOf } from "@/lib/ipc";
 import { ISSUES_URL, LICENCE_URL, openUrl, REPO_URL } from "@/lib/links";
 import type { Channel, Theme } from "@/lib/types";
 
@@ -40,6 +41,7 @@ export function UpdatesSection() {
   const setUpdate = useUi((state) => state.setUpdate);
   const setUpdateOpen = useUi((state) => state.setUpdateOpen);
   const update = useUi((state) => state.update);
+  const current = channelOf(settings, version);
   const check = useMutation({
     mutationFn: async (channel: Channel) => {
       const found = await call("check_update", { channel });
@@ -65,11 +67,7 @@ export function UpdatesSection() {
                   Update to {update.version}
                 </Button>
               )}
-              <Button
-                size="sm"
-                disabled={check.isPending}
-                onClick={() => check.mutate(settings.channel)}
-              >
+              <Button size="sm" disabled={check.isPending} onClick={() => check.mutate(current)}>
                 Check for updates
               </Button>
             </>
@@ -104,8 +102,13 @@ export function UpdatesSection() {
         </Row>
       </div>
       <Group title="Channel">
-        <RadioGroup<Channel> label="Channel" value={settings.channel} onValueChange={setChannel}>
-          <Radio value="stable" label="Stable" />
+        <RadioGroup<Channel> label="Channel" value={current} onValueChange={setChannel}>
+          <Radio
+            value="stable"
+            label="Stable"
+            disabled={!hasStable(version)}
+            description={hasStable(version) ? undefined : "Not available yet"}
+          />
           <Radio value="beta" label="Beta" description="New features first. May have bugs." />
         </RadioGroup>
       </Group>
@@ -118,18 +121,38 @@ export function LogsSection() {
 
   const copyDiagnostics = () =>
     call("diagnostics")
-      .then((report) => navigator.clipboard.writeText(report))
+      .then((report) => call("copy_text", { text: report }))
       .then(() => toast("Diagnostics copied"))
       .catch(showError);
+
+  const saveLogs = async () => {
+    try {
+      const file = await files.pickSave({
+        title: "Save logs",
+        name: "gatecrasher-logs.txt",
+        extensions: ["txt"],
+      });
+      if (!file) return;
+      await call("save_logs", { file });
+      toast("Logs saved");
+    } catch (error) {
+      showError(error);
+    }
+  };
 
   return (
     <div className="flex flex-col">
       <Row
         label="Log"
         actions={
-          <Button size="sm" icon={FileText} onClick={() => call("open_log").catch(showError)}>
-            Open log
-          </Button>
+          <>
+            <Button size="sm" icon={FileText} onClick={() => call("open_log").catch(showError)}>
+              Open log
+            </Button>
+            <Button size="sm" icon={DownloadSimple} onClick={() => void saveLogs()}>
+              Save logs
+            </Button>
+          </>
         }
       >
         <Mono className="text-13 break-all text-fg">{logFile}</Mono>
@@ -156,7 +179,7 @@ export function LogsSection() {
           </Button>
         }
       >
-        Paste the diagnostics into a new issue.
+        Paste the diagnostics into a new issue, or attach the saved logs.
       </Row>
     </div>
   );

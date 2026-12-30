@@ -532,6 +532,8 @@ export interface Commands {
   backups: { args: void; reply: BackupEntry[] };
   restore_backup: { args: { backupId: number }; reply: null };
   diagnostics: { args: void; reply: string };
+  save_logs: { args: { file: string }; reply: null };
+  copy_text: { args: { text: string }; reply: null };
   open_log: { args: void; reply: null };
   open_path: { args: { path: string }; reply: null };
   reveal_path: { args: { path: string }; reply: null };

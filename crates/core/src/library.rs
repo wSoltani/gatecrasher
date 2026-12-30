@@ -195,7 +195,15 @@ fn read(
     let config = folder.join("Config");
     let game_ini = read_ini(&config, "XComGame.ini");
     let declarations = game_ini.as_ref().map(declarations).unwrap_or_default();
-    let workshop_id = info.workshop_id.or(known.workshop_id);
+    // Steam names a subscribed mod's folder after its Workshop ID. The one in the mod's own file
+    // can be another item's, such as the copy its author tested with.
+    let subscribed = match kind {
+        RootKind::Workshop => folder.file_name().and_then(|name| name.to_str()?.parse().ok()),
+        _ => None,
+    };
+    let described = info.workshop_id.or(known.workshop_id);
+    let workshop_id = subscribed.or(described);
+    let needs = known.needs.filter(|_| known.needs_of.or(described) == workshop_id);
     let source = match kind {
         RootKind::Workshop => Source::Steam,
         _ => known.source.unwrap_or(if workshop_id.is_some() { Source::Workshop } else { Source::Manual }),
@@ -221,7 +229,7 @@ fn read(
         user_description: known.description,
         requires_xpack: info.requires_xpack,
         broken: known.broken,
-        needs: known.needs,
+        needs,
         misplaced_textures: textures.misplaced,
         read_packages: textures.read,
         unread_packages: textures.unread,
@@ -476,6 +484,27 @@ mod tests {
         assert_eq!(mods[0].user_description.as_deref(), Some("Mine"));
         assert_eq!(mods[1].source, Source::Steam);
         assert!(!mods[1].removable());
+    }
+
+    #[test]
+    fn a_subscribed_mod_goes_by_its_folders_workshop_id() {
+        let mut fake = FakeGame::new(Edition::Wotc);
+        let workshop = fake.folder.path().join("workshop");
+        fake.add_mod_in(&workshop, "42", "Wrong", "Title=Wrong\r\npublishedFileId=7");
+        fake.add_mod("Local", "Title=Local\r\npublishedFileId=9");
+        fake.game.mod_roots.push(ModRoot { path: workshop, kind: RootKind::Workshop });
+        let read = |needs_of| {
+            let meta = ModMeta { needs: Some(Vec::new()), needs_of, ..ModMeta::default() };
+            let meta = HashMap::from([("wrong".to_owned(), meta.clone()), ("local".to_owned(), meta)]);
+            scan(&fake.game, &[], &meta, &SizeCache::default())
+        };
+
+        let mods = read(None);
+        assert_eq!(mods[0].workshop_id, Some(9));
+        assert!(mods[0].needs.is_some());
+        assert_eq!(mods[1].workshop_id, Some(42));
+        assert_eq!(mods[1].needs, None, "they were read from the wrong page");
+        assert!(read(Some(42))[1].needs.is_some());
     }
 
     #[test]

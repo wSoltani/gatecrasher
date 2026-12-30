@@ -379,7 +379,7 @@ const firstRun = scenario === "first-run" || scenario === "mac";
 const state: State = {
   settings: {
     theme: params.get("theme") === "light" ? "light" : "dark",
-    channel: "stable",
+    channel: "beta",
     checkUpdatesOnStart: true,
     backupsToKeep: 20,
     setupDone: !firstRun,
@@ -1603,6 +1603,8 @@ const handlers: Handlers = {
   restore_backup: () => null,
   diagnostics: () =>
     `Gatecrasher ${__APP_VERSION__}\nSystem: windows x86_64\n\nEpic Wotc\n  Game folder: C:\\Games\\XCOM2\\XCom2-WarOfTheChosen\n  Mods: 42 installed, 38 on`,
+  copy_text: ({ text }) => navigator.clipboard.writeText(text).then(() => null),
+  save_logs: () => null,
   open_log: () => null,
   open_path: () => null,
   reveal_path: () => null,

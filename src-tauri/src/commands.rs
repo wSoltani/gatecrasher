@@ -19,6 +19,7 @@ use gatecrasher_core::{App, Error, ErrorKind, ErrorReport};
 use serde::Serialize;
 use tauri::ipc::Invoke;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::updates;
@@ -511,10 +512,23 @@ async fn diagnostics(handle: AppHandle, core: Core<'_>) -> Reply<String> {
     .await
 }
 
+#[tauri::command]
+async fn save_logs(handle: AppHandle, core: Core<'_>, file: PathBuf) -> Reply<()> {
+    let version = handle.package_info().version.to_string();
+    let log = log_file(&handle)?;
+    run(&core, move |core| core.save_logs(&version, &log, &file)).await
+}
+
 pub const LOG_NAME: &str = "Gatecrasher";
 
 fn log_file(handle: &AppHandle) -> Reply<PathBuf> {
     Ok(handle.path().app_log_dir().map_err(internal)?.join(format!("{LOG_NAME}.log")))
+}
+
+/// The webview's own clipboard needs the click itself, which is over once a report has been made.
+#[tauri::command]
+fn copy_text(handle: AppHandle, text: String) -> Reply<()> {
+    handle.clipboard().write_text(text).map_err(internal)
 }
 
 #[tauri::command]
@@ -643,6 +657,8 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         backups,
         restore_backup,
         diagnostics,
+        copy_text,
+        save_logs,
         open_log,
         open_path,
         reveal_path,

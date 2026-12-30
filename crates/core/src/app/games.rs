@@ -158,7 +158,6 @@ impl App {
                     self.storage.add_game(install.store, edition, &found.root, &config_dir, &roots)?;
                 if feral && game.data_dir.is_none() {
                     game.data_dir = data_dir;
-                    game.write_method = WriteMethod::Default;
                     self.storage.save_game(&game)?;
                 }
                 if let Some(arguments) = epic_arguments(install.store) {
@@ -423,7 +422,7 @@ mod tests {
         assert!(wotc.config_dir.ends_with(
             "Feral Interactive/XCOM 2 WotC/VFS/Local/my games/XCOM2 War of the Chosen/XComGame/Config"
         ));
-        assert_eq!(wotc.write_method, WriteMethod::Default);
+        assert_eq!(wotc.write_method, WriteMethod::User);
         assert!(wotc.default_mod_options().is_file());
 
         let moved = bench.fake.folder.path().join("Moved");

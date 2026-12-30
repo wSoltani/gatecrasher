@@ -70,7 +70,8 @@ is broken, please open an issue.
 
 [Open an issue](https://github.com/wSoltani/gatecrasher/issues/new) with your store and what
 happened. In Gatecrasher, Settings > Logs and support > Copy diagnostics copies your versions,
-folders and recent errors so you can paste them in.
+folders and recent errors so you can paste them in, and Save logs puts them in a file with the
+whole log.
 
 ## Building
 
