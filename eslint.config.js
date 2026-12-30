@@ -14,6 +14,13 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       "react-hooks/incompatible-library": "off",
       "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true }],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "Literal[regex.pattern=/\\(\\?<[=!]/]",
+          message: "WebKit before 16.4 can't parse lookbehind, so the whole window stays blank.",
+        },
+      ],
       "no-restricted-imports": [
         "error",
         {

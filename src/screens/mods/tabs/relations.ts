@@ -121,7 +121,7 @@ export function clashesOf(mod: Mod, mods: Mod[]): Clash[] {
           other.key !== mod.key &&
           other.overrides.some((theirs) => same(theirs.baseClass, override.baseClass)),
       )
-      .toSorted((a, b) => Number(b.enabled) - Number(a.enabled)),
+      .sort((a, b) => Number(b.enabled) - Number(a.enabled)),
   }));
 }
 

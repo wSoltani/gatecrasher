@@ -77,6 +77,7 @@ describe("wordJoins", () => {
       "Screen",
     ]);
     expect(wordJoins("WOTC_ExtendedInfo")).toEqual(["WOTC_", "Extended", "Info"]);
+    expect(wordJoins("LW_Tuning_")).toEqual(["LW_", "Tuning_"]);
   });
 
   it("leaves ordinary names whole", () => {

@@ -101,4 +101,4 @@ export function launcherName(store: Store): string | null {
 
 /** Splits a squashed name such as "X2WOTCCommunityPromotionScreen" where its words join. */
 export const wordJoins = (name: string): string[] =>
-  name.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=_)/);
+  name.replace(/[a-z0-9](?=[A-Z])|[A-Z](?=[A-Z][a-z])|_(?=.)/g, "$&\n").split("\n");

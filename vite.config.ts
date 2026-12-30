@@ -27,7 +27,7 @@ export default defineConfig({
     watch: { ignored: ["**/src-tauri/**", "**/crates/**", "**/target/**"] },
   },
   build: {
-    target: "es2022",
+    target: ["es2022", "safari15.4"],
   },
   test: {
     environment: "jsdom",

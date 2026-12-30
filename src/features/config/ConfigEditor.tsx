@@ -62,9 +62,10 @@ function FileEditor({ mod, file, config, onSaved }: FileEditorProps) {
         return change(parts.lines).join(parts.eol);
       });
     return {
-      setLine: (line, raw) => write((all) => all.with(line, raw)),
-      removeLine: (line) => write((all) => all.toSpliced(line, 1)),
-      insertAfter: (line, raw) => write((all) => all.toSpliced(line + 1, 0, raw)),
+      setLine: (line, raw) => write((all) => all.map((old, index) => (index === line ? raw : old))),
+      removeLine: (line) => write((all) => all.filter((_, index) => index !== line)),
+      insertAfter: (line, raw) =>
+        write((all) => [...all.slice(0, line + 1), raw, ...all.slice(line + 1)]),
     };
   }, []);
 

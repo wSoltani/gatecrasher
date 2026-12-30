@@ -93,7 +93,7 @@ export function sortMods(mods: Mod[], by: SortBy): Mod[] {
     size: (a, b) => b.size - a.size || byName(a, b),
     on: (a, b) => Number(b.enabled) - Number(a.enabled) || byName(a, b),
   };
-  return mods.toSorted(compare[by]);
+  return [...mods].sort(compare[by]);
 }
 
 interface ModsView {

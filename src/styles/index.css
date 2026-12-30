@@ -290,12 +290,14 @@
   text-box: trim-both cap alphabetic;
 }
 
-/* A one-line label that ends in an ellipsis without clipping the letters the cap trim leaves outside its box. */
+/* A one-line label that ends in an ellipsis. The padding makes room for the letters the cap trim leaves outside
+   its box; clipping only one axis instead hides the whole label in older WebKit. */
 @utility cap-truncate {
   text-box: trim-both cap alphabetic;
   min-width: 0;
-  overflow-x: clip;
-  overflow-y: visible;
+  margin-block: -0.35em;
+  padding-block: 0.35em;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

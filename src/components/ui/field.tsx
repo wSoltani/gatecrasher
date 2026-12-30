@@ -119,7 +119,7 @@ export function SearchField({ label, value, onValueChange, className, ref }: Sea
         placeholder={label}
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
-        className="min-w-0 grow border-0 bg-transparent p-0 text-14 text-fg outline-none placeholder:text-fg-faint [&::-webkit-search-cancel-button]:hidden"
+        className="min-w-0 grow appearance-none border-0 bg-transparent p-0 text-14 text-fg outline-none placeholder:text-fg-faint [&::-webkit-search-cancel-button]:hidden"
       />
     </label>
   );
