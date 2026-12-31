@@ -3,6 +3,20 @@
 The release workflow publishes the notes under a version's heading, and the app shows them
 before it updates.
 
+## 1.0.0-rc.4
+
+Mac:
+
+- Switching mods in Gatecrasher now changes the same file as the switches in the game's options window. Games you already added move over by themselves.
+- Copy diagnostics copies to the clipboard.
+
+All systems:
+
+- Subscribed mods use the Workshop ID from their Steam folder, so Checks no longer looks for the wrong mod when a mod's own files name another ID.
+- A Workshop page that fails to load no longer keeps the others from loading.
+- Save logs, in Settings under Logs and support, saves the diagnostics and the log to a file you can attach to a bug report.
+- Updates come from the Beta channel until 1.0.0, because the Stable channel has no release yet.
+
 ## 1.0.0-rc.3
 
 Mac:
