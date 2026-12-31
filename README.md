@@ -25,6 +25,8 @@ Epic and GOG versions.
 - Catch missing dependencies, including the required items on a mod's Workshop page, incompatible
   mods, mods for the wrong game, duplicates, class override conflicts and run order loops, with a
   fix offered where there is one
+- Reset the game's settings, check its files through Steam or GOG Galaxy, or find the mod that's
+  causing a problem
 - Save profiles and share them as files
 - Edit mod config files as a form or as text, with a backup taken before every change
 - Keep separate mod lists for XCOM 2 and War of the Chosen
@@ -46,14 +48,13 @@ start it with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 
 On a Mac, grab `Gatecrasher_<version>_universal.dmg` and drag Gatecrasher to Applications. It
 isn't notarized by Apple, so the first time you open it, macOS blocks it: open System Settings >
-Privacy & Security and click "Open Anyway". It needs macOS 12.3 or later, and works with Feral's
-Mac version of the game from Steam.
+Privacy & Security (System Preferences > Security & Privacy on macOS 12) and click "Open Anyway".
+It needs macOS 12.3 or later, and works with Feral's Mac version of the game from Steam.
 
 On first launch it looks for the game in Steam, Epic and GOG. If it doesn't find yours, point it
 at the game folder.
 
-It checks for updates when it starts. You can turn that off, or switch to the beta channel, in
-Settings > Updates.
+It checks for updates when it starts. You can turn that off in Settings > Updates.
 
 It also sends a short usage report when it starts, at most once a day: a random install ID, the
 app version, your store and game, and a range for how many mods you have. It doesn't include mod
