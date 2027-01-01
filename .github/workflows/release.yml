@@ -12,6 +12,7 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
@@ -74,6 +75,7 @@ jobs:
 
   linux:
     runs-on: ubuntu-22.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
@@ -99,9 +101,13 @@ jobs:
             target/release/bundle/appimage/*.AppImage
             target/release/bundle/appimage/*.AppImage.sig
           if-no-files-found: error
+          # Only the publish job reads this, and the files are already compressed.
+          retention-days: 7
+          compression-level: 0
 
   mac:
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -125,12 +131,16 @@ jobs:
             target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
             target/universal-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
+          # Only the publish job reads this, and the files are already compressed.
+          retention-days: 7
+          compression-level: 0
 
   # The Windows job creates the release and its update file; this adds the AppImage and the
   # Mac app to both.
   publish:
     needs: [release, linux, mac]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
