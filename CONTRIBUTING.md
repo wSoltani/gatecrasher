@@ -44,7 +44,7 @@ with every control is at `#/kit`.
 | `cargo test --workspace`                                | Core tests                                                                  |
 
 The Rust commands compile the app crate, which embeds the built interface, so run `pnpm build`
-once before them. CI runs all of these on every pull request.
+once before them. On a pull request, CI runs the checks for the parts it changes.
 
 ## How the code is laid out
 

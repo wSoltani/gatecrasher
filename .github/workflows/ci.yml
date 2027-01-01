@@ -5,43 +5,72 @@ on:
   push:
     branches: [main]
 
+# A new push to a PR replaces the run in progress. Each merge to main keeps its own run, because
+# a run only checks the parts that its own merge changed.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
+env:
+  # Nobody debugs these builds. Without debug info they compile faster and their caches are smaller.
+  CARGO_PROFILE_DEV_DEBUG: 0
+
 jobs:
   changes:
     name: Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
-      release-only: ${{ steps.files.outputs.release-only }}
+      interface: ${{ steps.files.outputs.interface }}
+      core: ${{ steps.files.outputs.core }}
+      app: ${{ steps.files.outputs.app }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       # A release PR, and the merge that brings it to main, only bumps the version and adds
       # changelog notes. The release workflow builds everything when the tag is pushed.
-      - id: files
+      - name: Pick the jobs these changes need
+        id: files
         env:
           BRANCH: ${{ github.head_ref }}
           MESSAGE: ${{ github.event.head_commit.message }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          release_only=false
-          if [[ "$BRANCH" == chore/release-* || "$MESSAGE" == "Merge pull request "*" from "*"/chore/release-"* ]] \
-            && ! git diff --name-only HEAD^1 HEAD | grep -qvxE 'package\.json|Cargo\.toml|Cargo\.lock|CHANGELOG\.md' \
-            && node scripts/release.mjs --check; then
-            release_only=true
+          # Compared with main for a PR, and with the previous main for a push.
+          base=HEAD^1
+          if [ -n "$BEFORE" ]; then
+            base="$BEFORE"
+            git fetch --quiet --depth=1 origin "$BEFORE" || base=
           fi
-          echo "release-only=$release_only" >> "$GITHUB_OUTPUT"
+
+          interface=true core=true app=true
+          if [ -n "$base" ]; then
+            files="$(git diff --name-only --no-renames "$base" HEAD)"
+            echo "$files"
+            changed() { grep -qE "$1" <<< "$files"; }
+            shared='^(crates/|Cargo\.|rustfmt\.toml$|\.github/workflows/ci\.yml$)'
+            grep -qvE '\.rs$' <<< "$files" || interface=false
+            changed "$shared" || core=false
+            changed "$shared|^src-tauri/" || app=false
+
+            if [[ "$BRANCH" == chore/release-* || "$MESSAGE" == "Merge pull request "*" from "*"/chore/release-"* ]] \
+              && ! grep -qvxE 'package\.json|Cargo\.toml|Cargo\.lock|CHANGELOG\.md' <<< "$files" \
+              && node scripts/release.mjs --check; then
+              interface=false core=false app=false
+            fi
+          fi
+          printf '%s\n' "interface=$interface" "core=$core" "app=$app" | tee -a "$GITHUB_OUTPUT"
 
   interface:
     name: Interface
     needs: changes
-    if: needs.changes.outputs.release-only != 'true'
+    if: needs.changes.outputs.interface == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -60,31 +89,29 @@ jobs:
   app:
     name: App on Windows
     needs: changes
-    if: needs.changes.outputs.release-only != 'true'
+    if: needs.changes.outputs.app == 'true'
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-          cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: pnpm install --frozen-lockfile
-      # The Tauri crate embeds the built interface, so it has to exist before the crate compiles.
-      - run: pnpm build
+      # The Tauri crate embeds the built interface. The Interface job builds the real one, so an
+      # empty page is enough to compile the crate here.
+      - run: mkdir dist && touch dist/index.html
+        shell: bash
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
   core-linux:
     name: Core on Linux
     needs: changes
-    if: needs.changes.outputs.release-only != 'true'
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -97,8 +124,9 @@ jobs:
   core-mac:
     name: Core on Mac
     needs: changes
-    if: needs.changes.outputs.release-only != 'true'
+    if: needs.changes.outputs.core == 'true'
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
